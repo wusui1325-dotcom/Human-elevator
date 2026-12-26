@@ -20,6 +20,8 @@ const HUMAN_POOL: HumanVariant[] = [
   'guard',
   'worker',
   'jogger',
+  'doctor',
+  'raincoat',
 ];
 
 const MIMIC_POOL: MimicVariant[] = [
@@ -27,6 +29,12 @@ const MIMIC_POOL: MimicVariant[] = [
   'wide_grin',
   'hollow_eyes',
   'long_arms',
+  'kuchisake',
+  'skinned_face',
+  'centipede_mouth',
+  'melted_wax',
+  'spider_head',
+  'surgical_staple',
 ];
 
 const MONSTER_POOL: MonsterVariant[] = [
@@ -35,33 +43,17 @@ const MONSTER_POOL: MonsterVariant[] = [
   'red_floater',
   'split_twitch',
   'giant_eye',
+  'meat_surgeon',
+  'pyramid_cage',
+  'mannequin_head',
+  'tv_static',
 ];
 
 const MOOD_RULES: MoodRule[] = [
-  {
-    id: 'suit_only',
-    labelKey: 'suit_only',
-    targetHint: 'bonus_suit',
-    targetCount: 3,
-  },
-  {
-    id: 'allow_mimic',
-    labelKey: 'allow_mimic',
-    targetHint: 'allow_mimic_once',
-    targetCount: 1,
-  },
-  {
-    id: 'reject_runners',
-    labelKey: 'reject_runners',
-    targetHint: 'reject_runners',
-    targetCount: 3,
-  },
-  {
-    id: 'allow_blue',
-    labelKey: 'allow_blue',
-    targetHint: 'allow_blue',
-    targetCount: 4,
-  },
+  { id: 'suit_only', labelKey: 'suit_only', targetHint: 'bonus_suit', targetCount: 3 },
+  { id: 'allow_mimic', labelKey: 'allow_mimic', targetHint: 'allow_mimic_once', targetCount: 1 },
+  { id: 'reject_runners', labelKey: 'reject_runners', targetHint: 'reject_runners', targetCount: 3 },
+  { id: 'allow_blue', labelKey: 'allow_blue', targetHint: 'allow_blue', targetCount: 4 },
 ];
 
 function getZone(floor: number): 0 | 1 | 2 | 3 {
@@ -87,18 +79,16 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
   const rng = new SeededRNG(`${mode}:${seedStr}`);
   const moodRule = mode === 'mood' ? rng.pick(MOOD_RULES) : undefined;
 
-  // Candidate floors between 43 and 2 (avoid crowding right next to 48 and 45)
   const poolFloors: number[] = [];
-  for (let f = 43; f >= 2; f--) {
-    poolFloors.push(f);
-  }
+  for (let f = 43; f >= 2; f--) poolFloors.push(f);
   rng.shuffle(poolFloors);
 
-  // Pick 25 distinct floors from 43..2 (+ fixed 48 and 45 = 27 stops total)
-  const chosenFloors = poolFloors.slice(0, 25).sort((a, b) => b - a);
+  // Pick 29 distinct stops from 43..2 (+ fixed 48 and 45 = 31 dramatic stops!)
+  const chosenFloors = poolFloors.slice(0, 29).sort((a, b) => b - a);
 
-  // Construct exact event deck ensuring EXACTLY 15 real humans in standard/daily/mood:
-  // 48F (1) + L2 (1) + human_pair (2) + chase_single (1) + chase_double (2) + 8 solo humans (8) = 15
+  const pickedMimics = rng.shuffle([...MIMIC_POOL]).slice(0, 6);
+  const pickedMonsters = rng.shuffle([...MONSTER_POOL]).slice(0, 6);
+
   interface SlotSpec {
     type: FloorEventType;
     doubleChase?: boolean;
@@ -107,6 +97,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
     monsterVariant?: MonsterVariant;
   }
 
+  // Exact 15 real humans: 48F (1) + L2 (1) + pair (2) + single chase (1) + double chase (2) + 8 solos (8) = 15!
   const slots: SlotSpec[] = [
     { type: 'human_l2' },
     { type: 'human_pair' },
@@ -120,43 +111,33 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
     { type: 'human' },
     { type: 'human' },
     { type: 'human' },
-    { type: 'mimic', mimicVariant: MIMIC_POOL[0] },
-    { type: 'mimic', mimicVariant: MIMIC_POOL[1] },
-    { type: 'mimic', mimicVariant: MIMIC_POOL[2] },
-    { type: 'mimic', mimicVariant: MIMIC_POOL[3] },
+    ...pickedMimics.map((m) => ({ type: 'mimic' as const, mimicVariant: m })),
     { type: 'false_chase' },
     { type: 'ambush_ceiling' },
     { type: 'ambush_r2' },
-    { type: 'monster', monsterVariant: 'tall_shadow' },
-    { type: 'monster', monsterVariant: 'quad_sprint' },
-    { type: 'monster', monsterVariant: 'red_floater' },
-    { type: 'monster', monsterVariant: rng.next() > 0.5 ? 'split_twitch' : 'giant_eye' },
+    ...pickedMonsters.map((m) => ({ type: 'monster' as const, monsterVariant: m })),
     { type: 'empty' },
     { type: 'empty' },
   ];
 
-  // Put gentle early pacing & push nastier surprises slightly deeper while staying unpredictable
   const earlySafe = slots.filter((s) => s.type === 'human' || s.type === 'empty' || s.type === 'mimic');
   rng.shuffle(earlySafe);
   const firstTwo = earlySafe.slice(0, 2);
   const rest = slots.filter((s) => !firstTwo.includes(s));
   rng.shuffle(rest);
-  // Keep false_chase / ceiling / r2 away from the very first random stop
   const orderedSlots = [...firstTwo, ...rest];
 
   const slotMap = new Map<number, SlotSpec>();
-  chosenFloors.forEach((floor, idx) => {
-    slotMap.set(floor, orderedSlots[idx]);
-  });
+  chosenFloors.forEach((floor, idx) => slotMap.set(floor, orderedSlots[idx]));
 
   const makeHuman = (variant: HumanVariant, opts: Partial<ActiveEntitySpec> = {}): ActiveEntitySpec => ({
     id: nextId('h'),
     category: 'human',
     variant,
     origin: 'corridor',
-    startZ: variant === 'elderly' ? -9.6 : -11.6,
+    startZ: variant === 'elderly' ? -9.4 : -11.4,
     appearDelay: 0.15,
-    speed: variant === 'elderly' ? 1.52 : opts.running ? 3.55 : rng.range(2.25, 2.65),
+    speed: variant === 'elderly' ? 1.52 : opts.running ? 3.55 : rng.range(2.28, 2.68),
     revealZ: -99,
     laneX: 0,
     running: false,
@@ -172,6 +153,12 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
       hollow_eyes: 'guard',
       long_arms: 'hoodie',
       false_runner: 'jogger',
+      kuchisake: 'office_lady',
+      skinned_face: 'doctor',
+      centipede_mouth: 'student',
+      melted_wax: 'worker',
+      spider_head: 'nurse',
+      surgical_staple: 'raincoat',
     };
     return {
       id: nextId('m'),
@@ -179,10 +166,10 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
       variant: mv,
       disguiseAs: mode === 'mood' && moodRule?.id === 'suit_only' ? 'salaryman' : disguiseMap[mv],
       origin: 'corridor',
-      startZ: mv === 'false_runner' ? -13.0 : -12.0,
-      appearDelay: mv === 'false_runner' ? 0.12 : 0.22,
-      speed: mv === 'false_runner' ? 3.35 : rng.range(2.15, 2.38),
-      revealZ: mv === 'false_runner' ? -6.8 : -6.8,
+      startZ: mv === 'false_runner' ? -12.8 : -11.8,
+      appearDelay: mv === 'false_runner' ? 0.12 : 0.2,
+      speed: mv === 'false_runner' ? 3.35 : rng.range(2.15, 2.4),
+      revealZ: -7.1,
       laneX: 0,
       running: mv === 'false_runner',
       isDecoy: mv === 'false_runner',
@@ -194,7 +181,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
     category: 'monster',
     variant: mon,
     origin: mon === 'ceiling_drop' ? 'ceiling' : mon === 'door_breach' ? 'door_r2' : 'corridor',
-    startZ: mon === 'ceiling_drop' ? -5.2 : mon === 'door_breach' ? -6.25 : -13.2,
+    startZ: mon === 'ceiling_drop' ? -5.2 : mon === 'door_breach' ? -6.25 : -13.0,
     appearDelay: mon === 'ceiling_drop' ? 1.55 : mon === 'door_breach' ? 1.55 : 0.25,
     speed:
       mon === 'ceiling_drop'
@@ -222,7 +209,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         floor: 48,
         type: 'human',
         stop: true,
-        entities: [makeHuman('salaryman', { startZ: -10.8, speed: 2.5, hasGlasses: false })],
+        entities: [makeHuman('doctor', { startZ: -10.5, speed: 2.5, hasGlasses: false })],
         potentialHumans: 1,
         zone,
       });
@@ -230,11 +217,12 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
       continue;
     }
     if (f === 45) {
+      // Showcase our horrific new Flayed Muscle Face (skinned_face) or Slit-Mouth Woman right at 45F!
       floors.push({
         floor: 45,
         type: 'mimic',
         stop: true,
-        entities: [makeMimic('spiral_face')],
+        entities: [makeMimic(rng.pick(['skinned_face', 'kuchisake', 'centipede_mouth', 'spiral_face']))],
         potentialHumans: 0,
         zone,
       });
@@ -243,14 +231,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
 
     const slot = slotMap.get(f);
     if (!slot) {
-      floors.push({
-        floor: f,
-        type: 'empty',
-        stop: false,
-        entities: [],
-        potentialHumans: 0,
-        zone,
-      });
+      floors.push({ floor: f, type: 'empty', stop: false, entities: [], potentialHumans: 0, zone });
       continue;
     }
 
@@ -275,15 +256,9 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         break;
       }
       case 'human_l2': {
-        const hv = rng.pick(['office_lady', 'nurse', 'student', 'hoodie'] as HumanVariant[]);
+        const hv = rng.pick(['office_lady', 'nurse', 'student', 'raincoat'] as HumanVariant[]);
         entities = [
-          makeHuman(hv, {
-            origin: 'door_l2',
-            startZ: -6.25,
-            laneX: -1.55,
-            appearDelay: 2.05,
-            speed: 2.25,
-          }),
+          makeHuman(hv, { origin: 'door_l2', startZ: -6.25, laneX: -1.55, appearDelay: 2.05, speed: 2.28 }),
         ];
         potential = 1;
         break;
@@ -299,7 +274,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
           ];
           potential = 2;
         } else {
-          const hv = rng.pick(['jogger', 'salaryman', 'worker', 'student'] as HumanVariant[]);
+          const hv = rng.pick(['jogger', 'salaryman', 'worker', 'doctor'] as HumanVariant[]);
           entities = [
             makeHuman(hv, { laneX: -0.1, startZ: -12.0, speed: 3.75, running: true }),
             makeMonster('chaser_brute', { startZ: -16.0, speed: 3.05, appearDelay: 0.6 }),
@@ -337,14 +312,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
       }
     }
 
-    floors.push({
-      floor: f,
-      type: slot.type,
-      stop: true,
-      entities,
-      potentialHumans: potential,
-      zone,
-    });
+    floors.push({ floor: f, type: slot.type, stop: true, entities, potentialHumans: potential, zone });
     totalPotential += potential;
   }
 
@@ -352,15 +320,15 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
 }
 
 export function isBlueToneHuman(spec: ActiveEntitySpec): boolean {
-  return ['salaryman', 'courier', 'nurse', 'guard', 'worker'].includes(spec.variant);
+  return ['salaryman', 'courier', 'nurse', 'guard', 'worker', 'student', 'hoodie'].includes(spec.variant);
 }
 
 export function isSuitPassenger(spec: ActiveEntitySpec): boolean {
   if (spec.category === 'human') {
-    return spec.variant === 'salaryman' || spec.variant === 'office_lady';
+    return spec.variant === 'salaryman' || spec.variant === 'office_lady' || spec.variant === 'doctor';
   }
   if (spec.category === 'mimic') {
-    return spec.disguiseAs === 'salaryman' || spec.disguiseAs === 'office_lady';
+    return spec.disguiseAs === 'salaryman' || spec.disguiseAs === 'office_lady' || spec.disguiseAs === 'doctor';
   }
   return false;
 }

@@ -16,61 +16,61 @@ export interface SceneZonePalette {
 }
 
 const ZONE_PALETTES: Record<0 | 1 | 2 | 3, SceneZonePalette> = {
-  // 50F - 36F: Damp sickly jade-ochre Tong Lau fluorescent (crisp visibility!)
+  // 50F - 36F: Balanced moody cold apartment fluorescent (crisp faces, zero blown-out white walls!)
   0: {
-    fogColor: 0x0b0e0a,
-    fogDensity: 0.056,
-    hallLightColor: 0xc2d4a5,
-    hallLightIntensity: 32,
-    cabinLightColor: 0xd6caa8,
+    fogColor: 0x0f1412,
+    fogDensity: 0.044,
+    hallLightColor: 0xd9e6df,
+    hallLightIntensity: 24,
+    cabinLightColor: 0xd8dcd4,
     cabinLightIntensity: 13.5,
-    backGlowColor: 0x4ca868,
-    backGlowIntensity: 9.0,
-    ambientColor: 0x3b4235,
-    ambientIntensity: 1.55,
-    tint: [0.98, 1.02, 0.9],
+    backGlowColor: 0x45ad72,
+    backGlowIntensity: 8.5,
+    ambientColor: 0x5c645e,
+    ambientIntensity: 1.48,
+    tint: [0.99, 1.01, 0.99],
   },
-  // 35F - 21F: Funeral yellow lantern & incense haze
+  // 35F - 21F: Aged fluorescent / flickering amber decay
   1: {
-    fogColor: 0x100d09,
-    fogDensity: 0.068,
-    hallLightColor: 0xe6ca8c,
-    hallLightIntensity: 29,
-    cabinLightColor: 0xd4ba8b,
-    cabinLightIntensity: 11.5,
-    backGlowColor: 0xd98424,
-    backGlowIntensity: 11.0,
-    ambientColor: 0x423525,
-    ambientIntensity: 1.35,
-    tint: [1.06, 0.96, 0.84],
+    fogColor: 0x130f0c,
+    fogDensity: 0.056,
+    hallLightColor: 0xe6cf9e,
+    hallLightIntensity: 22,
+    cabinLightColor: 0xd4c5a8,
+    cabinLightIntensity: 12.5,
+    backGlowColor: 0xc97b22,
+    backGlowIntensity: 10.0,
+    ambientColor: 0x564b3f,
+    ambientIntensity: 1.32,
+    tint: [1.03, 0.97, 0.91],
   },
-  // 20F - 10F: Ghost wedding blood-red lanterns (冥婚紅廊)
+  // 20F - 10F: Blood-red emergency & cursed folk lanterns
   2: {
-    fogColor: 0x130404,
-    fogDensity: 0.078,
-    hallLightColor: 0xe65c47,
-    hallLightIntensity: 26,
-    cabinLightColor: 0xc99386,
-    cabinLightIntensity: 10.5,
+    fogColor: 0x170505,
+    fogDensity: 0.066,
+    hallLightColor: 0xe36b58,
+    hallLightIntensity: 21,
+    cabinLightColor: 0xd1a296,
+    cabinLightIntensity: 11.5,
     backGlowColor: 0xff221c,
-    backGlowIntensity: 15.0,
-    ambientColor: 0x471d19,
-    ambientIntensity: 1.15,
-    tint: [1.16, 0.82, 0.78],
+    backGlowIntensity: 14.0,
+    ambientColor: 0x592822,
+    ambientIntensity: 1.18,
+    tint: [1.14, 0.87, 0.84],
   },
-  // 9F - 2F: Hellish strobing crimson fog
+  // 9F - 2F: Hellish crimson strobe nightmare
   3: {
     fogColor: 0x140202,
-    fogDensity: 0.088,
-    hallLightColor: 0xff362c,
-    hallLightIntensity: 28,
-    cabinLightColor: 0xbd655e,
-    cabinLightIntensity: 9.5,
+    fogDensity: 0.074,
+    hallLightColor: 0xf24236,
+    hallLightIntensity: 23,
+    cabinLightColor: 0xc77770,
+    cabinLightIntensity: 10.5,
     backGlowColor: 0xff1e16,
     backGlowIntensity: 18.0,
-    ambientColor: 0x4d1010,
-    ambientIntensity: 1.05,
-    tint: [1.26, 0.72, 0.7],
+    ambientColor: 0x5c1a1a,
+    ambientIntensity: 1.1,
+    tint: [1.22, 0.8, 0.78],
   },
 };
 
@@ -124,24 +124,24 @@ const PSX_POST_FRAG = /* glsl */ `
 
     // Slight VHS horizontal tracking wobble on glitches / breach
     if (uGlitch > 0.01) {
-      float line = floor(uv.y * 90.0);
-      float tear = (hash12(vec2(line, floor(uTime * 24.0))) - 0.5) * 0.06 * uGlitch;
-      if (sin(uv.y * 28.0 + uTime * 35.0) > 0.65) {
+      float line = floor(uv.y * 110.0);
+      float tear = (hash12(vec2(line, floor(uTime * 24.0))) - 0.5) * 0.025 * uGlitch;
+      if (sin(uv.y * 28.0 + uTime * 35.0) > 0.72) {
         uv.x += tear;
       }
     }
 
     // Subtle CRT barrel warp
     vec2 centered = uv - 0.5;
-    uv = 0.5 + centered * (1.0 + dot(centered, centered) * 0.09);
+    uv = 0.5 + centered * (1.0 + dot(centered, centered) * 0.06);
 
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
       gl_FragColor = vec4(0.01, 0.008, 0.008, 1.0);
       return;
     }
 
-    // Pixelated sampling grid + chromatic aberration spike during terror
-    float chroma = 0.0014 + uGlitch * 0.011 + uHorrorPulse * 0.004;
+    // Crisp chromatic aberration spike during terror (keeps gore face readable!)
+    float chroma = 0.0009 + uGlitch * 0.0055 + uHorrorPulse * 0.0022;
     vec3 col;
     col.r = texture2D(tDiffuse, uv + vec2(chroma, 0.0)).r;
     col.g = texture2D(tDiffuse, uv).g;
@@ -149,25 +149,25 @@ const PSX_POST_FRAG = /* glsl */ `
 
     col *= uTint;
 
-    // Classic PS1 ordered 4x4 Bayer dithering + crisp color banding
+    // Crisp PS1/PS2-era ordered 4x4 Bayer dithering (clean readability!)
     vec2 pixCoord = floor(uv * uRes);
-    float dither = (bayer4(pixCoord) - 0.5) / 26.0;
+    float dither = (bayer4(pixCoord) - 0.5) / 40.0;
     col += dither;
-    float levels = 24.0;
+    float levels = 36.0;
     col = floor(clamp(col, 0.0, 1.0) * levels + 0.5) / levels;
 
-    // Dynamic gritty VHS grain
-    float n = (hash12(pixCoord + uTime * 19.0) - 0.5) * (0.042 + uGlitch * 0.14);
+    // Subtle gritty VHS grain
+    float n = (hash12(pixCoord + uTime * 19.0) - 0.5) * (0.024 + uGlitch * 0.14);
     col += n;
 
-    // Subtle horizontal CRT scanlines
-    float scan = 0.93 + 0.07 * sin(uv.y * uRes.y * 3.14159);
+    // Light CRT scanlines
+    float scan = 0.96 + 0.04 * sin(uv.y * uRes.y * 3.14159);
     col *= scan;
 
-    // Subtle crimson-tinted vignette leaving corridor bright and readable
-    float dist = length(centered * vec2(1.05, 0.95));
-    float vig = smoothstep(1.08, 0.35, dist);
-    col = mix(vec3(0.05, 0.01, 0.01), col, vig * 0.9 + 0.1);
+    // Subtle edge vignette preserving bright clear center
+    float dist = length(centered * vec2(0.95, 0.9));
+    float vig = smoothstep(1.18, 0.42, dist);
+    col = mix(vec3(0.05, 0.012, 0.012), col, vig * 0.92 + 0.08);
 
     // Extra crimson wash during breach/ambush
     col = mix(col, vec3(0.75, 0.05, 0.03), uHorrorPulse * 0.36);
@@ -261,8 +261,8 @@ export class ElevatorScene {
     const h = container.clientHeight || window.innerHeight;
     const aspect = w / h;
     const isPortrait = aspect < 0.78;
-    const rw = isPortrait ? 256 : 426;
-    const rh = isPortrait ? 455 : Math.max(240, Math.round(426 / aspect));
+    const rw = isPortrait ? 384 : 640;
+    const rh = isPortrait ? 682 : Math.max(360, Math.round(640 / aspect));
 
     this.camera = new THREE.PerspectiveCamera(isPortrait ? 68 : 56, aspect, 0.05, 40);
     this.camera.position.copy(this.baseCamPos);
@@ -279,7 +279,7 @@ export class ElevatorScene {
     this.renderer.toneMapping = THREE.NoToneMapping;
     container.appendChild(this.renderer.domElement);
 
-    // True crisp PS1 240p offscreen render target (nearest-neighbor!)
+    // Sharp retro PS1/PS2 360p offscreen render target (crisp pixels, readable faces!)
     this.renderTarget = new THREE.WebGLRenderTarget(rw, rh, {
       magFilter: THREE.NearestFilter,
       minFilter: THREE.NearestFilter,
@@ -295,7 +295,7 @@ export class ElevatorScene {
         uGlitch: { value: 0 },
         uHorrorPulse: { value: 0 },
         uRes: { value: new THREE.Vector2(rw, rh) },
-        uTint: { value: new THREE.Vector3(0.98, 1.02, 0.9) },
+        uTint: { value: new THREE.Vector3(1.0, 1.01, 0.99) },
       },
       vertexShader: PSX_POST_VERT,
       fragmentShader: PSX_POST_FRAG,
@@ -304,13 +304,17 @@ export class ElevatorScene {
     });
     this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.postMat));
 
-    // Lighting
-    this.ambientLight = new THREE.AmbientLight(0x3b4235, 1.55);
+    // Lighting — crisp readable ambient + cabin + gentle front fill light illuminating faces
+    this.ambientLight = new THREE.AmbientLight(0x5c645e, 1.48);
     this.scene.add(this.ambientLight);
 
-    this.cabinLight = new THREE.PointLight(0xd6caa8, 13.5, 8.2, 1.35);
+    this.cabinLight = new THREE.PointLight(0xd8dcd4, 13.5, 9.0, 1.35);
     this.cabinLight.position.set(0, 2.34, 0.95);
     this.scene.add(this.cabinLight);
+
+    const doorFillLight = new THREE.PointLight(0xeef5f0, 6.5, 11.0, 1.4);
+    doorFillLight.position.set(0, 1.68, -1.4);
+    this.scene.add(doorFillLight);
 
     // ---- RUSTED GHOST-TOWER ELEVATOR CABIN ----
     const steelMat = new THREE.MeshStandardMaterial({
@@ -745,7 +749,15 @@ export class ElevatorScene {
     this.isLobby = false;
     this.corridorGroup.visible = true;
     this.lobbyGroup.visible = false;
+    // Mixed cross-cultural horror progression: urban fluorescent (0) -> decayed amber (1) -> cursed folk lanterns/blood (2-3)
     this.doubleHappyDecal.visible = zone >= 2;
+    this.lanternPivots.forEach((p) => {
+      p.visible = zone >= 2;
+    });
+    this.jossPoints.visible = zone >= 1;
+    this.talismanStrips.forEach((s) => {
+      s.visible = zone >= 2;
+    });
 
     const p = ZONE_PALETTES[zone];
     (this.scene.fog as THREE.FogExp2).color.setHex(p.fogColor);
@@ -839,8 +851,8 @@ export class ElevatorScene {
   public resize(w: number, h: number): void {
     const aspect = w / h;
     const isPortrait = aspect < 0.78;
-    const rw = isPortrait ? 256 : 426;
-    const rh = isPortrait ? 455 : Math.max(240, Math.round(426 / aspect));
+    const rw = isPortrait ? 384 : 640;
+    const rh = isPortrait ? 682 : Math.max(360, Math.round(640 / aspect));
     this.camera.aspect = aspect;
     this.camera.fov = isPortrait ? 68 : 56;
     this.camera.updateProjectionMatrix();

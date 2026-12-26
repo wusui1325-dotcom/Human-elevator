@@ -23,7 +23,9 @@ export type HumanVariant =
   | 'hoodie'
   | 'guard'
   | 'worker'
-  | 'jogger';
+  | 'jogger'
+  | 'doctor'
+  | 'raincoat';
 
 export type MimicVariant =
   | 'spiral_face'
@@ -31,7 +33,13 @@ export type MimicVariant =
   | 'wide_grin'
   | 'hollow_eyes'
   | 'long_arms'
-  | 'false_runner';
+  | 'false_runner'
+  | 'kuchisake'
+  | 'skinned_face'
+  | 'centipede_mouth'
+  | 'melted_wax'
+  | 'spider_head'
+  | 'surgical_staple';
 
 export type MonsterVariant =
   | 'tall_shadow'
@@ -41,7 +49,11 @@ export type MonsterVariant =
   | 'red_floater'
   | 'split_twitch'
   | 'giant_eye'
-  | 'chaser_brute';
+  | 'chaser_brute'
+  | 'meat_surgeon'
+  | 'pyramid_cage'
+  | 'mannequin_head'
+  | 'tv_static';
 
 export type EntityVariant = HumanVariant | MimicVariant | MonsterVariant;
 
@@ -63,7 +75,6 @@ export interface MoodRule {
   id: string;
   labelKey: string;
   allowPred?: (spec: ActiveEntitySpec) => boolean;
-  /** 'accept_match' means matching entities MUST board for bonus & non-matching rejected, or free judgment. */
   targetHint: 'bonus_suit' | 'reject_runners' | 'allow_mimic_once' | 'keep_quiet' | 'allow_glasses' | 'allow_blue';
   targetCount: number;
 }
@@ -72,24 +83,15 @@ export interface ActiveEntitySpec {
   id: string;
   category: EntityCategory;
   variant: EntityVariant;
-  /** Visual base disguise when mimic appears human at distance */
   disguiseAs?: HumanVariant;
   origin: SpawnOrigin;
-  /** Start Z coordinate (negative = deeper down corridor) */
   startZ: number;
-  /** Delay after doors are 100% open before moving/appearing */
   appearDelay: number;
-  /** Walking/sprinting speed in meters per second */
   speed: number;
-  /** Distance from door at which mimic reveals anomaly */
   revealZ: number;
-  /** Lateral lane offset */
   laneX: number;
-  /** Whether entity looks panicked / runs */
   running: boolean;
-  /** Is this a decoy leading a chase */
   isDecoy?: boolean;
-  /** Optional outfit accent override for mood mode clarity */
   coatColor?: number;
   hasGlasses?: boolean;
 }
@@ -97,14 +99,10 @@ export interface ActiveEntitySpec {
 export interface FloorPlan {
   floor: number;
   type: FloorEventType;
-  /** Whether the elevator stops and opens doors here */
   stop: boolean;
   entities: ActiveEntitySpec[];
-  /** Number of real humans that can be rescued on this floor */
   potentialHumans: number;
-  /** Corridor mood zone */
   zone: 0 | 1 | 2 | 3;
-  /** For mood mode: optional floor whim badge */
   moodNote?: string;
 }
 
