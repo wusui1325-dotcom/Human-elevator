@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>最後一部電梯 — 陰客禁入｜鬼樓 50F → 1F</title>
+    <meta
+      name="description"
+      content="PS1 復古低多邊形 × 中式民俗恐怖網頁遊戲《最後一部電梯：陰客禁入》。從 50 樓鬼樓直降 1 樓，只靠一顆「闔門」鍵阻擋畫皮紙人、黑無常與紅衣新娘。"
+    />
+    <meta name="theme-color" content="#090505" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230b0606'/%3E%3Crect x='22' y='8' width='20' height='48' fill='%23c8a33a'/%3E%3Cpath d='M26 16h12M32 14v34M24 28h16M25 40h14' stroke='%238e1410' stroke-width='4'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Serif+TC:wght@700;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="app" class="app-shell">
+      <div id="canvas-container" class="canvas-container" aria-label="3D elevator viewport"></div>
+      <div id="vignette-overlay" class="vignette-overlay" aria-hidden="true"></div>
+      <div id="grain-overlay" class="grain-overlay" aria-hidden="true"></div>
+      <div id="breach-flash" class="breach-flash" aria-hidden="true"></div>
+
+      <!-- Persistent Minimal Top Utility Bar -->
+      <header class="top-bar">
+        <div class="top-left">
+          <div id="hud-floor-badge" class="floor-readout hidden" aria-live="polite">
+            <span id="hud-floor-arrow" class="led-arrow">▼</span>
+            <span id="hud-floor-num" class="led-num">50</span>
+            <span class="led-unit">F</span>
+          </div>
+          <div id="hud-mood-card" class="mood-pill hidden" role="status">
+            <span class="mood-tag" id="hud-mood-tag">看心情</span>
+            <span id="hud-mood-text" class="mood-text"></span>
+            <span id="hud-mood-score" class="mood-score">0</span>
+          </div>
+        </div>
+        <div class="top-right">
+          <select id="lang-select" class="util-select" aria-label="Language">
+            <option value="zh-Hant">繁中</option>
+            <option value="zh-Hans">简中</option>
+            <option value="en">EN</option>
+            <option value="ja">日本語</option>
+          </select>
+          <button id="btn-mute" class="util-btn" type="button" aria-label="Toggle Audio">
+            <span id="mute-icon">♪</span>
+            <span id="mute-label" class="util-label">音效</span>
+          </button>
+          <button id="btn-rules-ingame" class="util-btn hidden" type="button" aria-label="Rules">?</button>
+        </div>
+      </header>
+
+      <!-- In-Game HUD (Bottom Left Passenger Counter + Bottom Right CLOSE Control) -->
+      <section id="hud-controls" class="hud-controls hidden" aria-label="Elevator controls">
+        <div class="passenger-panel">
+          <span class="panel-label" id="hud-rescued-label">乘客</span>
+          <div class="passenger-digits">
+            <span id="hud-rescued-num">0</span>
+            <span class="passenger-max">/ <span id="hud-rescued-max">15</span></span>
+          </div>
+          <div class="floor-progress-track" aria-hidden="true">
+            <div id="hud-progress-fill" class="floor-progress-fill"></div>
+          </div>
+          <span id="hud-seed-tag" class="seed-tag">SEED</span>
+        </div>
+
+        <div class="control-dock">
+          <button id="btn-close-door" class="close-btn is-locked" type="button" aria-label="Close elevator door">
+            <span class="close-btn-ring"></span>
+            <span class="close-btn-glyph">▶◀</span>
+            <span id="btn-close-label" class="close-btn-label">閉鎖</span>
+            <span class="close-btn-key" id="btn-close-key">SPACE</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Subtle Toast Feedback -->
+      <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite"></div>
+
+      <!-- Title Overlay (transparent backdrop revealing cracked elevator door & corridor) -->
+      <section id="screen-title" class="screen-overlay screen-title">
+        <div class="title-content">
+          <p id="title-eyebrow" class="title-eyebrow">50F → 1F · 夜間緊急運行</p>
+          <h1 class="title-heading">
+            <span id="title-line1">最後一部電梯</span>
+            <span id="title-line2" class="title-accent">偽人禁入</span>
+          </h1>
+          <p id="title-sub" class="title-sub">
+            門外是人還是偽人？放不放他上電梯，全看你的判斷——和今天的心情。
+          </p>
+
+          <div class="mode-switch" role="tablist" aria-label="Game mode">
+            <button type="button" class="mode-btn is-active" data-mode="standard" id="mode-standard">標準求生</button>
+            <button type="button" class="mode-btn" data-mode="daily" id="mode-daily">每日大樓</button>
+            <button type="button" class="mode-btn" data-mode="mood" id="mode-mood">心情模式</button>
+          </div>
+
+          <p id="mode-preview-note" class="mode-preview-note hidden"></p>
+
+          <div class="title-actions">
+            <button id="btn-enter" class="primary-cta" type="button">進入電梯</button>
+            <div class="secondary-links">
+              <button id="btn-howto" class="ghost-btn" type="button">玩法</button>
+              <button id="btn-codex" class="ghost-btn" type="button">圖鑑</button>
+            </div>
+          </div>
+
+          <p id="warning-sub" class="warning-sub">建議開啟音效 · 含心理驚悚與突然出現畫面</p>
+        </div>
+      </section>
+
+      <!-- Ending Overlay -->
+      <section id="screen-ending" class="screen-overlay screen-ending hidden">
+        <div class="ending-card">
+          <div id="ending-badge" class="ending-badge">1F</div>
+          <h2 id="ending-title" class="ending-title">成功逃脫</h2>
+          <p id="ending-sub" class="ending-sub"></p>
+
+          <div id="ending-entity-box" class="ending-entity-box hidden">
+            <div class="ending-entity-tag" id="ending-entity-tag"></div>
+            <div class="ending-entity-name" id="ending-entity-name"></div>
+            <div class="ending-entity-desc" id="ending-entity-desc"></div>
+          </div>
+
+          <div class="stats-grid">
+            <div class="stat-cell">
+              <span class="stat-k" id="stat-k-floor">抵達樓層</span>
+              <span class="stat-v" id="stat-v-floor">1F</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-k" id="stat-k-saved">救出人類</span>
+              <span class="stat-v" id="stat-v-saved">0 / 15</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-k" id="stat-k-blocked">成功攔截</span>
+              <span class="stat-v" id="stat-v-blocked">0</span>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-k" id="stat-k-time">耗時</span>
+              <span class="stat-v" id="stat-v-time">00:00</span>
+            </div>
+          </div>
+
+          <div class="ending-meta-row">
+            <span id="stat-best-line" class="best-line"></span>
+            <span id="new-best-pill" class="new-best-pill hidden">新紀錄</span>
+          </div>
+
+          <p id="ending-tip" class="ending-tip hidden"></p>
+
+          <div class="ending-actions">
+            <button id="btn-replay" class="primary-cta" type="button">再搭一次</button>
+            <div class="ending-secondary">
+              <button id="btn-share" class="ghost-btn" type="button">複製戰報</button>
+              <button id="btn-copy-seed" class="ghost-btn" type="button">複製同局連結</button>
+              <button id="btn-home" class="ghost-btn" type="button">返回大廳</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- How to Play / Settings Modal -->
+      <div id="modal-howto" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="howto-title">
+        <div class="modal-panel">
+          <div class="modal-head">
+            <h2 id="howto-title">搭乘守則</h2>
+            <button id="btn-howto-close" class="icon-close" type="button" aria-label="Close">×</button>
+          </div>
+          <div class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn is-active" data-tab="human" id="tab-human">一般人</button>
+            <button type="button" class="tab-btn" data-tab="mimic" id="tab-mimic">偽人</button>
+            <button type="button" class="tab-btn" data-tab="monster" id="tab-monster">怪物</button>
+            <button type="button" class="tab-btn" data-tab="chase" id="tab-chase">追逐戰</button>
+          </div>
+          <div class="howto-body">
+            <h3 id="howto-rule-title"></h3>
+            <p id="howto-rule-body"></p>
+            <p class="howto-critical" id="howto-extra-tip"></p>
+          </div>
+          <label class="pref-row">
+            <div>
+              <strong id="reduce-scare-label">降低驚嚇強度</strong>
+              <span id="reduce-scare-desc">減少結算閃屏、震動與高頻突襲音量</span>
+            </div>
+            <input id="chk-reduce-scare" type="checkbox" />
+          </label>
+          <div class="modal-foot">
+            <button id="btn-howto-ok" class="primary-cta" type="button">知道了</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Encounter Codex Modal -->
+      <div id="modal-codex" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="codex-title">
+        <div class="modal-panel modal-wide">
+          <div class="modal-head">
+            <div>
+              <h2 id="codex-title">遭遇圖鑑</h2>
+              <span id="codex-progress" class="codex-progress">0 / 24</span>
+            </div>
+            <button id="btn-codex-close" class="icon-close" type="button" aria-label="Close">×</button>
+          </div>
+          <div class="tab-bar" role="tablist">
+            <button type="button" class="tab-btn is-active" data-cat="human" id="codex-tab-human">倖存者</button>
+            <button type="button" class="tab-btn" data-cat="mimic" id="codex-tab-mimic">偽人</button>
+            <button type="button" class="tab-btn" data-cat="monster" id="codex-tab-monster">異常怪物</button>
+          </div>
+          <div id="codex-grid" class="codex-grid"></div>
+        </div>
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

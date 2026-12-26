@@ -1,0 +1,1108 @@
+import { ElevatorAudio } from './audio';
+import { animateEntity, applyMimicReveal, spawnEntity, type SpawnedEntity } from './entities';
+import { generateRun, isBlueToneHuman, isSuitPassenger } from './generator';
+import { HUMAN_IDS, MIMIC_IDS, MONSTER_IDS, TRANSLATIONS } from './i18n';
+import { generateRandomSeed, getDailySeed } from './rng';
+import { ElevatorScene } from './scene';
+import { loadSave, persistSave } from './storage';
+import { buildTextureLibrary, type TextureLibrary } from './textures';
+import type {
+  ActiveEntitySpec,
+  EncounterRecord,
+  EndingType,
+  FloorPlan,
+  GameMode,
+  GamePhase,
+  Lang,
+  MoodRule,
+  RunSummary,
+  SaveData,
+} from './types';
+
+const DOOR_OPEN_DURATION = 0.85;
+const DOOR_CLOSE_DURATION = 0.44;
+const FLOOR_STEP_DURATION = 0.22;
+const BOARD_Z = -0.1;
+const BREACH_Z = -0.05;
+
+function el<T extends HTMLElement>(id: string): T {
+  return document.getElementById(id) as T;
+}
+
+class HumanElevatorApp {
+  private readonly save: SaveData;
+  private readonly audio: ElevatorAudio;
+  private readonly textures: TextureLibrary;
+  private readonly view: ElevatorScene;
+
+  private lang: Lang;
+  private mode: GameMode = 'standard';
+  private phase: GamePhase = 'title';
+  private seed = '';
+  private floors: FloorPlan[] = [];
+  private floorIdx = 0; // index into floors array (0 => 50F, 49 => 1F)
+  private totalPotential = 15;
+  private moodRule?: MoodRule;
+
+  private doorProgress = 0.36;
+  private phaseTimer = 0;
+  private stopElapsed = 0;
+  private descendTimer = 0;
+  private runElapsedSec = 0;
+  private savedCount = 0;
+  private blockedThreats = 0;
+  private missedHumans = 0;
+  private missedL2 = false;
+  private missedChase = false;
+  private hitLockedEarly = false;
+  private moodScore = 0;
+  private moodMimicsBoarded = 0;
+  private heartbeatCooldown = 0;
+  private toastTimeout: number | null = null;
+  private breachEntity?: ActiveEntitySpec;
+  private records: EncounterRecord[] = [];
+  private spawned: SpawnedEntity[] = [];
+  private doorL2Open = 0;
+  private doorR2Open = 0;
+  private hatchOpen = 0;
+  private lastSavedSummary?: RunSummary;
+  private activeHowToTab: 'human' | 'mimic' | 'monster' | 'chase' = 'human';
+  private activeCodexCat: 'human' | 'mimic' | 'monster' = 'human';
+
+  // DOM refs
+  private readonly dom = {
+    screenTitle: el('screen-title'),
+    screenEnding: el('screen-ending'),
+    hudControls: el('hud-controls'),
+    hudFloorBadge: el('hud-floor-badge'),
+    hudFloorArrow: el('hud-floor-arrow'),
+    hudFloorNum: el('hud-floor-num'),
+    hudMoodCard: el('hud-mood-card'),
+    hudMoodTag: el('hud-mood-tag'),
+    hudMoodText: el('hud-mood-text'),
+    hudMoodScore: el('hud-mood-score'),
+    hudRescuedNum: el('hud-rescued-num'),
+    hudRescuedMax: el('hud-rescued-max'),
+    hudRescuedLabel: el('hud-rescued-label'),
+    hudProgressFill: el('hud-progress-fill'),
+    hudSeedTag: el('hud-seed-tag'),
+    passengerPanel: document.querySelector('.passenger-panel') as HTMLElement,
+    btnClose: el<HTMLButtonElement>('btn-close-door'),
+    btnCloseLabel: el('btn-close-label'),
+    btnCloseKey: el('btn-close-key'),
+    btnRulesIngame: el<HTMLButtonElement>('btn-rules-ingame'),
+    btnMute: el<HTMLButtonElement>('btn-mute'),
+    muteIcon: el('mute-icon'),
+    muteLabel: el('mute-label'),
+    langSelect: el<HTMLSelectElement>('lang-select'),
+    toast: el('toast-banner'),
+    breachFlash: el('breach-flash'),
+    modePreviewNote: el('mode-preview-note'),
+    modalHowTo: el('modal-howto'),
+    modalCodex: el('modal-codex'),
+    codexGrid: el('codex-grid'),
+    codexProgress: el('codex-progress'),
+    chkReduceScare: el<HTMLInputElement>('chk-reduce-scare'),
+  };
+
+  private lastFrameTime = performance.now();
+  private rafId = 0;
+
+  constructor() {
+    this.save = loadSave();
+    this.lang = this.save.lang;
+    this.audio = new ElevatorAudio();
+    this.audio.muted = this.save.muted;
+    this.audio.reduceScare = this.save.reduceScare;
+
+    const container = el('canvas-container');
+    this.textures = buildTextureLibrary();
+    this.view = new ElevatorScene(container, this.textures);
+    this.view.reduceScare = this.save.reduceScare;
+    this.view.setDoorOpenProgress(this.doorProgress);
+    this.view.setZone(0);
+
+    // Check optional ?seed= param
+    const params = new URLSearchParams(window.location.search);
+    const paramSeed = params.get('seed');
+    if (paramSeed) {
+      this.seed = paramSeed.trim().toUpperCase().slice(0, 12);
+    }
+
+    this.bindEvents();
+    this.applyLanguage();
+    this.dom.chkReduceScare.checked = this.save.reduceScare;
+    this.updateMuteUI();
+    this.updateTitleModeUI();
+
+    this.lastFrameTime = performance.now();
+    this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private bindEvents(): void {
+    window.addEventListener('resize', () => {
+      this.view.resize(window.innerWidth, window.innerHeight);
+    });
+
+    this.dom.langSelect.addEventListener('change', () => {
+      this.lang = this.dom.langSelect.value as Lang;
+      this.save.lang = this.lang;
+      persistSave(this.save);
+      this.applyLanguage();
+      this.updateTitleModeUI();
+      this.renderHowToTab();
+      if (!this.dom.modalCodex.classList.contains('hidden')) {
+        this.renderCodex();
+      }
+      if (this.phase === 'ending' && this.lastSavedSummary) {
+        this.renderEnding(this.lastSavedSummary);
+      }
+    });
+
+    this.dom.btnMute.addEventListener('click', () => {
+      this.audio.unlock();
+      this.save.muted = !this.save.muted;
+      this.audio.setMuted(this.save.muted);
+      persistSave(this.save);
+      this.updateMuteUI();
+    });
+
+    this.dom.chkReduceScare.addEventListener('change', () => {
+      this.save.reduceScare = this.dom.chkReduceScare.checked;
+      this.audio.reduceScare = this.save.reduceScare;
+      this.view.reduceScare = this.save.reduceScare;
+      persistSave(this.save);
+    });
+
+    // Mode selector
+    document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.mode = btn.dataset.mode as GameMode;
+        document.querySelectorAll('.mode-btn').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        this.updateTitleModeUI();
+      });
+    });
+
+    el('btn-enter').addEventListener('click', () => {
+      this.audio.unlock();
+      this.startRun(this.seed && !this.seed.startsWith('DAY-') && this.mode === 'standard' ? this.seed : undefined);
+    });
+
+    el('btn-replay').addEventListener('click', () => {
+      this.audio.unlock();
+      this.startRun();
+    });
+
+    el('btn-home').addEventListener('click', () => {
+      this.returnToTitle();
+    });
+
+    el('btn-share').addEventListener('click', () => {
+      void this.copyReport();
+    });
+
+    el('btn-copy-seed').addEventListener('click', () => {
+      void this.copySeedLink();
+    });
+
+    this.dom.btnClose.addEventListener('click', (e) => {
+      e.preventDefault();
+      this.audio.unlock();
+      this.handleCloseInput();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (e.code === 'Escape') {
+        this.dom.modalHowTo.classList.add('hidden');
+        this.dom.modalCodex.classList.add('hidden');
+        return;
+      }
+      if (!this.dom.modalHowTo.classList.contains('hidden') || !this.dom.modalCodex.classList.contains('hidden')) {
+        return;
+      }
+      if (e.code === 'Space' || e.code === 'Enter') {
+        if (this.phase === 'title') {
+          e.preventDefault();
+          this.audio.unlock();
+          this.startRun();
+        } else if (this.phase === 'active' || this.phase === 'opening') {
+          e.preventDefault();
+          this.audio.unlock();
+          this.handleCloseInput();
+        }
+      }
+    });
+
+    // How-To Modal
+    const openHowTo = () => {
+      this.renderHowToTab();
+      this.dom.modalHowTo.classList.remove('hidden');
+    };
+    el('btn-howto').addEventListener('click', openHowTo);
+    this.dom.btnRulesIngame.addEventListener('click', openHowTo);
+    el('btn-howto-close').addEventListener('click', () => this.dom.modalHowTo.classList.add('hidden'));
+    el('btn-howto-ok').addEventListener('click', () => this.dom.modalHowTo.classList.add('hidden'));
+
+    document.querySelectorAll<HTMLButtonElement>('#modal-howto .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeHowToTab = btn.dataset.tab as typeof this.activeHowToTab;
+        document.querySelectorAll('#modal-howto .tab-btn').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        this.renderHowToTab();
+      });
+    });
+
+    // Codex Modal
+    el('btn-codex').addEventListener('click', () => {
+      this.renderCodex();
+      this.dom.modalCodex.classList.remove('hidden');
+    });
+    el('btn-codex-close').addEventListener('click', () => this.dom.modalCodex.classList.add('hidden'));
+
+    document.querySelectorAll<HTMLButtonElement>('#modal-codex .tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activeCodexCat = btn.dataset.cat as typeof this.activeCodexCat;
+        document.querySelectorAll('#modal-codex .tab-btn').forEach((b) => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        this.renderCodex();
+      });
+    });
+  }
+
+  private t() {
+    return TRANSLATIONS[this.lang];
+  }
+
+  private applyLanguage(): void {
+    const tr = this.t();
+    document.title = tr.docTitle;
+    document.documentElement.lang = this.lang;
+    this.dom.langSelect.value = this.lang;
+
+    el('title-eyebrow').textContent = tr.titleEyebrow;
+    el('title-line1').textContent = tr.titleLine1;
+    el('title-line2').textContent = tr.titleLine2;
+    el('title-sub').textContent = tr.titleSub;
+    el('mode-standard').textContent = tr.modeStandard;
+    el('mode-daily').textContent = tr.modeDaily;
+    el('mode-mood').textContent = tr.modeMood;
+    el('btn-enter').textContent = tr.btnEnter;
+    el('btn-howto').textContent = tr.btnHowTo;
+    el('btn-codex').textContent = tr.btnCodex;
+    el('warning-sub').textContent = tr.warningSub;
+
+    this.dom.hudRescuedLabel.textContent = tr.rescuedLabel;
+    this.dom.btnCloseKey.textContent = tr.closeKeyHint;
+    this.dom.hudMoodTag.textContent = tr.moodBadge;
+
+    el('howto-title').textContent = tr.howToTitle;
+    el('tab-human').textContent = tr.howToTabs.human;
+    el('tab-mimic').textContent = tr.howToTabs.mimic;
+    el('tab-monster').textContent = tr.howToTabs.monster;
+    el('tab-chase').textContent = tr.howToTabs.chase;
+    el('howto-extra-tip').textContent = tr.howToRules.extraTip;
+    el('btn-howto-ok').textContent = tr.gotIt;
+    el('reduce-scare-label').textContent = tr.reduceScareLabel;
+    el('reduce-scare-desc').textContent = tr.reduceScareDesc;
+
+    el('codex-title').textContent = tr.codexTitle;
+    el('codex-tab-human').textContent = tr.codexTabHuman;
+    el('codex-tab-mimic').textContent = tr.codexTabMimic;
+    el('codex-tab-monster').textContent = tr.codexTabMonster;
+
+    el('btn-replay').textContent = tr.btnReplay;
+    el('btn-home').textContent = tr.btnHome;
+    el('btn-share').textContent = tr.btnShare;
+    el('btn-copy-seed').textContent = tr.btnCopySeed;
+    el('stat-k-floor').textContent = tr.statFloor;
+    el('stat-k-saved').textContent = tr.statSaved;
+    el('stat-k-blocked').textContent = tr.statBlocked;
+    el('stat-k-time').textContent = tr.statTime;
+
+    this.updateMuteUI();
+    this.updateCloseButtonUI();
+    if (this.moodRule) {
+      this.dom.hudMoodText.textContent = tr.moodRules[this.moodRule.labelKey].title;
+    }
+  }
+
+  private updateTitleModeUI(): void {
+    const tr = this.t();
+    if (this.mode === 'daily') {
+      this.dom.modePreviewNote.textContent = `${tr.seedLabel}: ${getDailySeed()}`;
+      this.dom.modePreviewNote.classList.remove('hidden');
+    } else if (this.mode === 'mood') {
+      const preview = generateRun(getDailySeed(), 'mood');
+      const key = preview.moodRule?.labelKey ?? 'suit_only';
+      this.dom.modePreviewNote.textContent = `${tr.moodTitle}: ${tr.moodRules[key].rule}`;
+      this.dom.modePreviewNote.classList.remove('hidden');
+    } else if (this.seed && !this.seed.startsWith('DAY-')) {
+      this.dom.modePreviewNote.textContent = `${tr.seedLabel}: ${this.seed}`;
+      this.dom.modePreviewNote.classList.remove('hidden');
+    } else {
+      this.dom.modePreviewNote.classList.add('hidden');
+    }
+  }
+
+  private updateMuteUI(): void {
+    const tr = this.t();
+    this.dom.muteIcon.textContent = this.save.muted ? '✕' : '♪';
+    this.dom.muteLabel.textContent = this.save.muted ? tr.soundOff : tr.soundOn;
+  }
+
+  private renderHowToTab(): void {
+    const r = this.t().howToRules;
+    const map = {
+      human: [r.humanTitle, r.humanBody],
+      mimic: [r.mimicTitle, r.mimicBody],
+      monster: [r.monsterTitle, r.monsterBody],
+      chase: [r.chaseTitle, r.chaseBody],
+    };
+    const [title, body] = map[this.activeHowToTab];
+    el('howto-rule-title').textContent = title;
+    el('howto-rule-body').textContent = body;
+  }
+
+  private renderCodex(): void {
+    const tr = this.t();
+    const total = HUMAN_IDS.length + MIMIC_IDS.length + MONSTER_IDS.length;
+    this.dom.codexProgress.textContent = `${tr.codexProgress} ${this.save.discovered.length} / ${total}`;
+
+    const list =
+      this.activeCodexCat === 'human' ? HUMAN_IDS : this.activeCodexCat === 'mimic' ? MIMIC_IDS : MONSTER_IDS;
+    this.dom.codexGrid.innerHTML = '';
+
+    list.forEach((id) => {
+      const seen = this.save.discovered.includes(id);
+      const card = document.createElement('div');
+      card.className = `codex-card${seen ? '' : ' is-locked'}`;
+
+      const cat = document.createElement('span');
+      cat.className = `codex-card-cat ${this.activeCodexCat}`;
+      cat.textContent = this.activeCodexCat;
+
+      const name = document.createElement('div');
+      name.className = 'codex-card-name';
+      name.textContent = seen ? tr.entities[id].name : tr.codexLocked;
+
+      const desc = document.createElement('div');
+      desc.className = 'codex-card-desc';
+      desc.textContent = seen ? tr.entities[id].desc : '— — —';
+
+      card.append(cat, name, desc);
+      this.dom.codexGrid.appendChild(card);
+    });
+  }
+
+  private discover(variant: string): void {
+    if (!this.save.discovered.includes(variant)) {
+      this.save.discovered.push(variant);
+      persistSave(this.save);
+    }
+  }
+
+  private showToast(msg: string, tone: 'neutral' | 'saved' | 'blocked' = 'neutral', ms = 1400): void {
+    if (this.toastTimeout !== null) {
+      window.clearTimeout(this.toastTimeout);
+    }
+    this.dom.toast.textContent = msg;
+    this.dom.toast.className = `toast-banner${tone !== 'neutral' ? ` is-${tone}` : ''}`;
+    this.toastTimeout = window.setTimeout(() => {
+      this.dom.toast.classList.add('hidden');
+      this.toastTimeout = null;
+    }, ms);
+  }
+
+  private startRun(forcedSeed?: string): void {
+    this.seed = forcedSeed ?? (this.mode === 'daily' || this.mode === 'mood' ? getDailySeed() : generateRandomSeed());
+    const gen = generateRun(this.seed, this.mode);
+    this.floors = gen.floors;
+    this.totalPotential = gen.totalPotential;
+    this.moodRule = gen.moodRule;
+
+    this.floorIdx = 0; // 50F
+    this.savedCount = 0;
+    this.blockedThreats = 0;
+    this.missedHumans = 0;
+    this.missedL2 = false;
+    this.missedChase = false;
+    this.hitLockedEarly = false;
+    this.moodScore = 0;
+    this.moodMimicsBoarded = 0;
+    this.runElapsedSec = 0;
+    this.records = [];
+    this.breachEntity = undefined;
+    this.clearFloorEntities();
+
+    // Update UI visibility
+    this.dom.screenTitle.classList.add('hidden');
+    this.dom.screenEnding.classList.add('hidden');
+    this.dom.hudControls.classList.remove('hidden');
+    this.dom.hudFloorBadge.classList.remove('hidden');
+    this.dom.btnRulesIngame.classList.remove('hidden');
+    this.dom.breachFlash.classList.remove('is-active');
+
+    this.dom.hudRescuedNum.textContent = '0';
+    this.dom.hudRescuedMax.textContent = String(this.totalPotential);
+    this.dom.hudSeedTag.textContent = `${this.t().seedLabel} ${this.seed}`;
+    this.dom.hudProgressFill.style.width = '0%';
+
+    if (this.mode === 'mood' && this.moodRule) {
+      const mr = this.t().moodRules[this.moodRule.labelKey];
+      this.dom.hudMoodText.textContent = mr.title;
+      this.dom.hudMoodScore.textContent = '0';
+      this.dom.hudMoodCard.classList.remove('hidden');
+    } else {
+      this.dom.hudMoodCard.classList.add('hidden');
+    }
+
+    this.view.setTitleGhostVisible(false);
+    this.view.setZone(0);
+    this.view.setJumpscareZoom(0);
+    this.audio.setZoneAmbience(0);
+    this.doorProgress = 0;
+    this.view.setDoorOpenProgress(0);
+    this.updateFloorUI(50, true);
+
+    // Begin descending smoothly from 50F toward 48F
+    this.phase = 'descending';
+    this.descendTimer = 0.4;
+    this.view.setDescendVibration(1);
+    this.audio.setMoving(true);
+    this.updateCloseButtonUI();
+  }
+
+  private returnToTitle(): void {
+    this.phase = 'title';
+    this.clearFloorEntities();
+    this.audio.setMoving(false);
+    this.view.setDescendVibration(0);
+    this.view.setJumpscareZoom(0);
+    this.view.setTitleGhostVisible(true);
+    this.view.setZone(0);
+    this.doorProgress = 0.36;
+    this.view.setDoorOpenProgress(0.36);
+    this.dom.breachFlash.classList.remove('is-active');
+
+    this.dom.screenEnding.classList.add('hidden');
+    this.dom.hudControls.classList.add('hidden');
+    this.dom.hudFloorBadge.classList.add('hidden');
+    this.dom.hudMoodCard.classList.add('hidden');
+    this.dom.btnRulesIngame.classList.add('hidden');
+    this.dom.screenTitle.classList.remove('hidden');
+    this.updateTitleModeUI();
+  }
+
+  private clearFloorEntities(): void {
+    this.spawned = [];
+    this.doorL2Open = 0;
+    this.doorR2Open = 0;
+    this.hatchOpen = 0;
+    this.view.setInteractiveDoors(0, 0, 0);
+    this.view.clearEntities();
+  }
+
+  private updateFloorUI(floor: number, descending: boolean): void {
+    this.dom.hudFloorNum.textContent = String(floor).padStart(2, '0');
+    this.dom.hudFloorArrow.textContent = floor === 1 ? '■' : descending ? '▼' : '●';
+    this.dom.hudFloorBadge.classList.toggle('is-danger', floor <= 9 && floor > 1);
+    this.dom.hudFloorBadge.classList.toggle('is-safe', floor === 1);
+    this.view.updateLedDisplay(floor, descending);
+    const pct = ((50 - floor) / 49) * 100;
+    this.dom.hudProgressFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  }
+
+  private updateCloseButtonUI(): void {
+    const tr = this.t();
+    const btn = this.dom.btnClose;
+    btn.classList.remove('is-ready', 'is-locked');
+
+    if (this.phase === 'active') {
+      btn.classList.add('is-ready');
+      this.dom.btnCloseLabel.textContent = tr.btnCloseDoor;
+      this.view.setButtonGlow('ready');
+    } else if (this.phase === 'opening') {
+      btn.classList.add('is-locked');
+      this.dom.btnCloseLabel.textContent = tr.btnOpeningWait;
+      this.view.setButtonGlow('locked');
+    } else if (this.phase === 'descending') {
+      btn.classList.add('is-locked');
+      this.dom.btnCloseLabel.textContent = tr.btnMovingState;
+      this.view.setButtonGlow('locked');
+    } else {
+      btn.classList.add('is-locked');
+      this.dom.btnCloseLabel.textContent = tr.btnClosedState;
+      this.view.setButtonGlow('pressed');
+    }
+  }
+
+  private handleCloseInput(): void {
+    if (this.phase === 'opening') {
+      // Iconic mechanic: button does not close until doors are 100% open!
+      this.hitLockedEarly = true;
+      this.audio.playButtonClick(true);
+      this.dom.btnClose.classList.remove('is-locked-bump');
+      void this.dom.btnClose.offsetWidth;
+      this.dom.btnClose.classList.add('is-locked-bump');
+      this.showToast(this.t().toastDoorLocked, 'neutral', 950);
+      return;
+    }
+
+    if (this.phase !== 'active') return;
+
+    this.audio.playButtonClick(false);
+    this.audio.playDoorSlide(false);
+    this.dom.btnClose.classList.add('is-pressed');
+    window.setTimeout(() => this.dom.btnClose.classList.remove('is-pressed'), 120);
+
+    this.phase = 'closing';
+    this.phaseTimer = 0;
+    this.updateCloseButtonUI();
+  }
+
+  private arriveAtCurrentFloor(): void {
+    const plan = this.floors[this.floorIdx];
+    this.view.setDescendVibration(0);
+    this.audio.setMoving(false);
+    this.updateFloorUI(plan.floor, false);
+
+    if (plan.floor === 1) {
+      // Reached lobby!
+      this.view.setLobbyMode();
+      this.audio.playChime(true);
+      this.phase = 'opening';
+      this.phaseTimer = 0;
+      this.audio.playDoorSlide(true);
+      this.updateCloseButtonUI();
+      return;
+    }
+
+    this.view.setZone(plan.zone);
+    this.audio.setZoneAmbience(plan.zone);
+    this.audio.playChime(false);
+
+    // Spawn floor entities hidden or at far corridor while door slides open
+    this.clearFloorEntities();
+    this.spawned = plan.entities.map((spec) => {
+      const se = spawnEntity(spec, this.textures);
+      this.view.entityLayer.add(se.root);
+      return se;
+    });
+
+    this.phase = 'opening';
+    this.phaseTimer = 0;
+    this.stopElapsed = 0;
+    this.audio.playDoorSlide(true);
+    this.updateCloseButtonUI();
+  }
+
+  private evaluateFloorClose(): void {
+    const plan = this.floors[this.floorIdx];
+    let savedOnFloor = 0;
+    let missedOnFloor = 0;
+    let blockedThreat = false;
+    let moodBlockedRunner = false;
+    let nearDoorThreat = false;
+
+    for (const ent of this.spawned) {
+      if (ent.spec.category === 'human') {
+        if (ent.hasCountedSaved) {
+          savedOnFloor++;
+        } else {
+          missedOnFloor++;
+          this.missedHumans++;
+          if (plan.type === 'human_l2') this.missedL2 = true;
+          if (plan.type === 'chase') this.missedChase = true;
+          if (this.mode === 'mood' && this.moodRule?.id === 'reject_runners' && ent.spec.running) {
+            moodBlockedRunner = true;
+            this.moodScore++;
+            this.dom.hudMoodScore.textContent = String(this.moodScore);
+          }
+        }
+      } else {
+        if (!ent.hasBreached) {
+          blockedThreat = true;
+          this.blockedThreats++;
+          if (ent.root.position.z > -3.2) {
+            nearDoorThreat = true;
+          }
+          // Count mimic blocked as discovered if player saw it reveal
+          if (ent.revealApplied) {
+            this.discover(ent.spec.variant);
+          }
+        }
+      }
+    }
+
+    if (nearDoorThreat) {
+      this.audio.playDoorBang();
+      this.view.triggerShake(0.5);
+    }
+    if (moodBlockedRunner) {
+      this.showToast(this.t().toastMoodReject, 'saved', 1200);
+    } else if (blockedThreat) {
+      this.audio.playBlockedSafe();
+      this.showToast(this.t().toastBlocked, 'blocked', 1100);
+    }
+
+    this.records.push({
+      floor: plan.floor,
+      eventType: plan.type,
+      savedOnFloor,
+      missedOnFloor,
+      outcome:
+        blockedThreat ? 'blocked' : savedOnFloor > 0 ? 'saved' : missedOnFloor > 0 ? 'missed' : 'empty',
+    });
+
+    this.clearFloorEntities();
+
+    // Advance downward
+    this.floorIdx++;
+    this.phase = 'descending';
+    this.descendTimer = FLOOR_STEP_DURATION;
+    this.view.setDescendVibration(1);
+    this.audio.setMoving(true);
+    this.updateCloseButtonUI();
+  }
+
+  private isMoodAllowedEntity(spec: ActiveEntitySpec): boolean {
+    if (this.mode !== 'mood' || !this.moodRule) return false;
+    if (spec.category === 'monster') return false;
+    if (this.moodRule.id === 'suit_only' && isSuitPassenger(spec)) return true;
+    if (this.moodRule.id === 'allow_mimic' && spec.category === 'mimic' && this.moodMimicsBoarded < 1) return true;
+    return false;
+  }
+
+  private triggerBreach(ent: SpawnedEntity): void {
+    ent.hasBreached = true;
+    this.breachEntity = ent.spec;
+    this.discover(ent.spec.variant);
+    if (ent.spec.category === 'mimic') {
+      applyMimicReveal(ent, this.textures);
+    }
+    // Snap horror right inside the cabin facing camera
+    ent.root.visible = true;
+    ent.root.rotation.y = 0;
+    ent.root.position.set(0, 0, 0.72);
+    this.view.entityLayer.add(ent.root);
+
+    this.phase = 'jumpscare';
+    this.phaseTimer = 0;
+    this.audio.playBreachSting();
+    this.view.triggerShake(1.0);
+    this.view.triggerRedAlert(1.0);
+    if (!this.save.reduceScare) {
+      this.dom.breachFlash.classList.add('is-active');
+    }
+    this.updateCloseButtonUI();
+  }
+
+  private finishRun(ending: EndingType): void {
+    this.phase = 'ending';
+    this.audio.setMoving(false);
+    this.view.setDescendVibration(0);
+    this.dom.hudControls.classList.add('hidden');
+    this.dom.hudMoodCard.classList.add('hidden');
+    this.dom.btnRulesIngame.classList.add('hidden');
+    this.dom.breachFlash.classList.remove('is-active');
+
+    const floorReached = this.floors[Math.min(this.floorIdx, this.floors.length - 1)]?.floor ?? 1;
+
+    this.save.totalRuns++;
+    let isNewBest = false;
+    if (ending !== 'breached') {
+      this.save.totalEscapes++;
+      if (this.savedCount > this.save.bestSaved) {
+        this.save.bestSaved = this.savedCount;
+        isNewBest = true;
+      }
+      if (ending === 'perfect') this.save.perfectClears++;
+      if (ending === 'mood_master' || ending === 'mood_chaos') this.save.moodClears++;
+    }
+    persistSave(this.save);
+
+    const summary: RunSummary = {
+      ending,
+      mode: this.mode,
+      seed: this.seed,
+      floorReached: ending === 'breached' ? floorReached : 1,
+      savedCount: this.savedCount,
+      totalPotential: this.totalPotential,
+      missedHumans: this.missedHumans,
+      blockedThreats: this.blockedThreats,
+      missedL2: this.missedL2,
+      durationSec: Math.round(this.runElapsedSec),
+      breachEntity: this.breachEntity,
+      moodRuleId: this.moodRule?.id,
+      moodScore: this.moodScore,
+      moodNoteKey: this.moodRule?.labelKey,
+      records: [...this.records],
+      isNewBest,
+    };
+
+    this.lastSavedSummary = summary;
+    this.renderEnding(summary);
+    this.dom.screenEnding.classList.remove('hidden');
+  }
+
+  private renderEnding(s: RunSummary): void {
+    const tr = this.t();
+    const card = this.dom.screenEnding.querySelector('.ending-card') as HTMLElement;
+    card.classList.remove('is-perfect', 'is-breached');
+
+    const badge = el('ending-badge');
+    const title = el('ending-title');
+    const sub = el('ending-sub');
+    const entityBox = el('ending-entity-box');
+    const tip = el('ending-tip');
+
+    entityBox.classList.add('hidden');
+    tip.classList.add('hidden');
+
+    if (s.ending === 'perfect') {
+      card.classList.add('is-perfect');
+      badge.textContent = '1F · 15 / 15';
+      title.textContent = tr.endingPerfectTitle;
+      sub.textContent = tr.endingPerfectSub;
+    } else if (s.ending === 'escaped') {
+      badge.textContent = `1F · ${s.savedCount} / ${s.totalPotential}`;
+      title.textContent = tr.endingEscapedTitle;
+      sub.textContent = tr.endingEscapedSub;
+    } else if (s.ending === 'mood_master') {
+      card.classList.add('is-perfect');
+      badge.textContent = `1F · ${tr.moodBadge} ${s.moodScore ?? 0}`;
+      title.textContent = tr.endingMoodMasterTitle;
+      sub.textContent =
+        s.moodNoteKey && tr.moodRules[s.moodNoteKey]
+          ? tr.moodRules[s.moodNoteKey].verdictPass
+          : tr.endingMoodMasterSub;
+    } else if (s.ending === 'mood_chaos') {
+      badge.textContent = `1F · ${tr.moodBadge} ${s.moodScore ?? 0}`;
+      title.textContent = tr.endingMoodChaosTitle;
+      sub.textContent =
+        s.moodNoteKey && tr.moodRules[s.moodNoteKey]
+          ? tr.moodRules[s.moodNoteKey].verdictChaos
+          : tr.endingMoodChaosSub;
+    } else {
+      card.classList.add('is-breached');
+      badge.textContent = `${s.floorReached}F · BREACH`;
+      title.textContent = tr.endingBreachedTitle;
+      sub.textContent = tr.endingBreachedSub;
+      if (s.breachEntity) {
+        const meta = tr.entities[s.breachEntity.variant];
+        el('ending-entity-tag').textContent = `${s.floorReached}F · ${s.breachEntity.category.toUpperCase()}`;
+        el('ending-entity-name').textContent = meta.name;
+        el('ending-entity-desc').textContent = meta.desc;
+        entityBox.classList.remove('hidden');
+      }
+    }
+
+    const mins = String(Math.floor(s.durationSec / 60)).padStart(2, '0');
+    const secs = String(s.durationSec % 60).padStart(2, '0');
+    el('stat-v-floor').textContent = `${s.floorReached}F`;
+    el('stat-v-saved').textContent = `${s.savedCount} / ${s.totalPotential}`;
+    el('stat-v-blocked').textContent = String(s.blockedThreats);
+    el('stat-v-time').textContent = `${mins}:${secs}`;
+    el('stat-best-line').textContent = `${tr.statBest}: ${this.save.bestSaved} / ${s.totalPotential}`;
+    el('new-best-pill').classList.toggle('hidden', !s.isNewBest);
+
+    if (s.ending === 'escaped') {
+      if (s.missedL2) {
+        tip.textContent = tr.tipMissedL2;
+        tip.classList.remove('hidden');
+      } else if (this.missedChase) {
+        tip.textContent = tr.tipMissedChase;
+        tip.classList.remove('hidden');
+      }
+    } else if (s.ending === 'breached' && this.hitLockedEarly) {
+      tip.textContent = tr.tipDoorEarly;
+      tip.classList.remove('hidden');
+    }
+  }
+
+  private async copyReport(): Promise<void> {
+    if (!this.lastSavedSummary) return;
+    const s = this.lastSavedSummary;
+    const tr = this.t();
+    const icons = s.records
+      .map((r) => (r.outcome === 'saved' ? '🟢' : r.outcome === 'blocked' ? '🛡️' : r.outcome === 'missed' ? '⚪' : '·'))
+      .join('');
+    const text = `${tr.shareHeader}\n${s.floorReached}F | ${s.savedCount}/${s.totalPotential} | ${tr.statBlocked}: ${s.blockedThreats}\n${icons}\n${window.location.origin}/?seed=${s.seed}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      this.showToast(tr.copied, 'saved', 1200);
+    } catch {
+      this.showToast(text.slice(0, 28) + '...', 'neutral', 1600);
+    }
+  }
+
+  private async copySeedLink(): Promise<void> {
+    const url = `${window.location.origin}/?seed=${encodeURIComponent(this.seed)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      this.showToast(this.t().copied, 'saved', 1200);
+    } catch {
+      this.showToast(url, 'neutral', 1600);
+    }
+  }
+
+  private tick(dt: number): void {
+    const plan = this.floors[this.floorIdx];
+
+    if (this.phase === 'title') {
+      this.view.setDoorOpenProgress(0.36 + Math.sin(performance.now() * 0.0007) * 0.03);
+      return;
+    }
+
+    if (this.phase === 'descending') {
+      this.runElapsedSec += dt;
+      this.descendTimer -= dt;
+      if (this.descendTimer <= 0) {
+        if (!plan) {
+          this.finishRun('escaped');
+          return;
+        }
+        this.audio.playFloorTick();
+        this.updateFloorUI(plan.floor, true);
+        if (plan.stop || plan.floor === 1) {
+          this.arriveAtCurrentFloor();
+        } else {
+          this.view.setZone(plan.zone);
+          this.floorIdx++;
+          this.descendTimer = FLOOR_STEP_DURATION;
+        }
+      }
+      return;
+    }
+
+    if (this.phase === 'opening') {
+      this.runElapsedSec += dt;
+      this.phaseTimer += dt;
+      const isLobby = plan?.floor === 1;
+      const dur = isLobby ? 1.15 : DOOR_OPEN_DURATION;
+      this.doorProgress = Math.min(1, this.phaseTimer / dur);
+      this.view.setDoorOpenProgress(this.doorProgress);
+
+      if (this.doorProgress >= 1) {
+        if (isLobby) {
+          this.phaseTimer = 0;
+          if (this.mode === 'mood') {
+            this.finishRun(this.moodMimicsBoarded > 0 ? 'mood_chaos' : 'mood_master');
+          } else {
+            this.finishRun(this.savedCount >= this.totalPotential ? 'perfect' : 'escaped');
+          }
+          return;
+        }
+        this.phase = 'active';
+        this.stopElapsed = 0;
+        this.audio.playLatchUnlock();
+        this.updateCloseButtonUI();
+      }
+      return;
+    }
+
+    if (this.phase === 'active') {
+      this.runElapsedSec += dt;
+      this.stopElapsed += dt;
+      this.heartbeatCooldown = Math.max(0, this.heartbeatCooldown - dt);
+
+      let nearestThreatZ = -99;
+
+      for (const ent of this.spawned) {
+        if (!ent.active || ent.hasCountedSaved || ent.hasBreached) continue;
+        ent.elapsed += dt;
+        const s = ent.spec;
+
+        if (ent.elapsed < s.appearDelay) continue;
+
+        // Special interactive origin animations
+        if (s.origin === 'door_l2') {
+          if (!ent.doorL2Triggered) {
+            ent.doorL2Triggered = true;
+            this.audio.playDoorL2Click();
+            ent.root.visible = true;
+          }
+          this.doorL2Open = Math.min(1, this.doorL2Open + dt * 2.2);
+          if (ent.root.position.x < -0.04) {
+            ent.root.position.x = Math.min(0, ent.root.position.x + dt * 1.65);
+            ent.root.rotation.y = Math.PI / 2 * Math.max(0, -ent.root.position.x / 1.55);
+            animateEntity(ent, dt);
+            continue;
+          }
+          ent.root.rotation.y = 0;
+        } else if (s.origin === 'door_r2') {
+          if (!ent.doorR2Triggered) {
+            ent.doorR2Triggered = true;
+            this.audio.playAmbushSlam();
+            this.view.triggerShake(0.55);
+            this.view.triggerRedAlert(0.55);
+            ent.root.visible = true;
+          }
+          this.doorR2Open = Math.min(1, this.doorR2Open + dt * 5.0);
+          if (ent.root.position.x > 0.04) {
+            ent.root.position.x = Math.max(0, ent.root.position.x - dt * 2.8);
+            ent.root.rotation.y = -Math.PI / 2 * Math.max(0, ent.root.position.x / 1.55);
+            animateEntity(ent, dt);
+            continue;
+          }
+          ent.root.rotation.y = 0;
+        } else if (s.origin === 'ceiling') {
+          if (!ent.hatchTriggered) {
+            ent.hatchTriggered = true;
+            this.audio.playAmbushSlam();
+            this.view.triggerShake(0.52);
+            ent.root.visible = true;
+          }
+          this.hatchOpen = Math.min(1, this.hatchOpen + dt * 6.0);
+          if (ent.root.position.y > 0.02) {
+            ent.root.position.y = Math.max(0, ent.root.position.y - dt * 8.2);
+            continue;
+          }
+        }
+
+        // Advance straight toward elevator door
+        ent.root.position.z += s.speed * dt;
+        animateEntity(ent, dt);
+
+        // Footstep SFX synced with distance
+        if (s.variant !== 'red_floater') {
+          const stepRate = s.running ? 0.25 : s.variant === 'elderly' ? 0.58 : 0.42;
+          ent.footstepAccum += dt;
+          if (ent.footstepAccum >= stepRate) {
+            ent.footstepAccum = 0;
+            const distRatio = Math.max(0, Math.min(1, -ent.root.position.z / 15));
+            const pan = Math.max(-0.8, Math.min(0.8, ent.root.position.x * 0.6));
+            this.audio.playFootstep(distRatio, s.category === 'monster', pan);
+          }
+        }
+
+        // Mimic live reveal when stepping into lantern light
+        if (s.category === 'mimic' && !ent.revealApplied && ent.root.position.z >= ent.revealBaseZ) {
+          applyMimicReveal(ent, this.textures);
+          this.audio.playMimicReveal();
+          this.view.triggerShake(0.32);
+          this.view.triggerRedAlert(0.45);
+          this.discover(s.variant);
+        }
+
+        if (s.category !== 'human') {
+          nearestThreatZ = Math.max(nearestThreatZ, ent.root.position.z);
+        }
+
+        // Check boarding / breach
+        if (s.category === 'human' && ent.root.position.z >= BOARD_Z) {
+          ent.hasCountedSaved = true;
+          ent.root.visible = false;
+          this.savedCount++;
+          this.dom.hudRescuedNum.textContent = String(this.savedCount);
+          this.dom.passengerPanel.classList.remove('is-pulse');
+          void this.dom.passengerPanel.offsetWidth;
+          this.dom.passengerPanel.classList.add('is-pulse');
+          this.audio.playSavedConfirm();
+          this.discover(s.variant);
+
+          // Mood bonus check
+          if (this.mode === 'mood' && this.moodRule) {
+            const bonus =
+              (this.moodRule.id === 'suit_only' && isSuitPassenger(s)) ||
+              (this.moodRule.id === 'allow_blue' && isBlueToneHuman(s)) ||
+              (this.moodRule.id === 'reject_runners' && !s.running);
+            if (bonus) {
+              this.moodScore++;
+              this.dom.hudMoodScore.textContent = String(this.moodScore);
+              this.showToast(this.t().toastMoodBonus, 'saved', 1050);
+            } else {
+              this.showToast(this.t().toastSaved, 'saved', 950);
+            }
+          } else {
+            this.showToast(this.t().toastSaved, 'saved', 950);
+          }
+        } else if (s.category !== 'human' && ent.root.position.z >= BREACH_Z) {
+          if (this.isMoodAllowedEntity(s)) {
+            ent.hasBreached = true;
+            ent.root.visible = false;
+            this.moodMimicsBoarded++;
+            this.moodScore += 2;
+            this.dom.hudMoodScore.textContent = String(this.moodScore);
+            this.audio.playSavedConfirm();
+            this.showToast(this.t().toastMoodBonus, 'blocked', 1300);
+          } else {
+            this.triggerBreach(ent);
+            return;
+          }
+        }
+      }
+
+      // Heartbeat bass when a revealed threat closes in
+      if (nearestThreatZ > -6.5 && this.heartbeatCooldown <= 0) {
+        this.audio.playHeartbeat();
+        this.heartbeatCooldown = Math.max(0.45, 0.95 - (nearestThreatZ + 6.5) * 0.08);
+      }
+
+      this.view.setInteractiveDoors(this.doorL2Open, this.doorR2Open, this.hatchOpen);
+      return;
+    }
+
+    if (this.phase === 'closing') {
+      this.runElapsedSec += dt;
+      this.phaseTimer += dt;
+      this.doorProgress = Math.max(0, 1 - this.phaseTimer / DOOR_CLOSE_DURATION);
+      this.view.setDoorOpenProgress(this.doorProgress);
+
+      // Entities still keep creeping slightly while closing — thrilling last-split-second!
+      for (const ent of this.spawned) {
+        if (!ent.active || ent.hasCountedSaved || ent.hasBreached) continue;
+        ent.elapsed += dt;
+        if (ent.elapsed < ent.spec.appearDelay) continue;
+        ent.root.position.z += ent.spec.speed * dt * 0.9;
+        animateEntity(ent, dt);
+        if (ent.spec.category === 'human' && ent.root.position.z >= BOARD_Z && this.doorProgress > 0.25) {
+          ent.hasCountedSaved = true;
+          ent.root.visible = false;
+          this.savedCount++;
+          this.dom.hudRescuedNum.textContent = String(this.savedCount);
+          this.audio.playSavedConfirm();
+          this.discover(ent.spec.variant);
+        } else if (ent.spec.category !== 'human' && ent.root.position.z >= BREACH_Z && this.doorProgress > 0.36) {
+          if (!this.isMoodAllowedEntity(ent.spec)) {
+            this.triggerBreach(ent);
+            return;
+          }
+        }
+      }
+
+      if (this.doorProgress <= 0) {
+        this.evaluateFloorClose();
+      }
+      return;
+    }
+
+    if (this.phase === 'jumpscare') {
+      this.phaseTimer += dt;
+      const p = Math.min(1, this.phaseTimer / 1.05);
+      this.view.setJumpscareZoom(this.save.reduceScare ? p * 0.2 : p);
+      if (this.phaseTimer >= 1.15) {
+        this.finishRun('breached');
+      }
+    }
+  }
+
+  private readonly loop = (now: number): void => {
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
+    this.lastFrameTime = now;
+    this.tick(dt);
+    this.view.update(dt);
+    this.rafId = requestAnimationFrame(this.loop);
+  };
+
+  public destroy(): void {
+    cancelAnimationFrame(this.rafId);
+    this.view.dispose();
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  new HumanElevatorApp();
+});

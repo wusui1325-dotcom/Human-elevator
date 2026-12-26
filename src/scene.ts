@@ -1,0 +1,949 @@
+import * as THREE from 'three';
+import type { TextureLibrary } from './textures';
+
+export interface SceneZonePalette {
+  fogColor: number;
+  fogDensity: number;
+  hallLightColor: number;
+  hallLightIntensity: number;
+  cabinLightColor: number;
+  cabinLightIntensity: number;
+  backGlowColor: number;
+  backGlowIntensity: number;
+  ambientColor: number;
+  ambientIntensity: number;
+  tint: [number, number, number];
+}
+
+const ZONE_PALETTES: Record<0 | 1 | 2 | 3, SceneZonePalette> = {
+  // 50F - 36F: Damp sickly jade-ochre Tong Lau fluorescent (crisp visibility!)
+  0: {
+    fogColor: 0x0b0e0a,
+    fogDensity: 0.056,
+    hallLightColor: 0xc2d4a5,
+    hallLightIntensity: 32,
+    cabinLightColor: 0xd6caa8,
+    cabinLightIntensity: 13.5,
+    backGlowColor: 0x4ca868,
+    backGlowIntensity: 9.0,
+    ambientColor: 0x3b4235,
+    ambientIntensity: 1.55,
+    tint: [0.98, 1.02, 0.9],
+  },
+  // 35F - 21F: Funeral yellow lantern & incense haze
+  1: {
+    fogColor: 0x100d09,
+    fogDensity: 0.068,
+    hallLightColor: 0xe6ca8c,
+    hallLightIntensity: 29,
+    cabinLightColor: 0xd4ba8b,
+    cabinLightIntensity: 11.5,
+    backGlowColor: 0xd98424,
+    backGlowIntensity: 11.0,
+    ambientColor: 0x423525,
+    ambientIntensity: 1.35,
+    tint: [1.06, 0.96, 0.84],
+  },
+  // 20F - 10F: Ghost wedding blood-red lanterns (冥婚紅廊)
+  2: {
+    fogColor: 0x130404,
+    fogDensity: 0.078,
+    hallLightColor: 0xe65c47,
+    hallLightIntensity: 26,
+    cabinLightColor: 0xc99386,
+    cabinLightIntensity: 10.5,
+    backGlowColor: 0xff221c,
+    backGlowIntensity: 15.0,
+    ambientColor: 0x471d19,
+    ambientIntensity: 1.15,
+    tint: [1.16, 0.82, 0.78],
+  },
+  // 9F - 2F: Hellish strobing crimson fog
+  3: {
+    fogColor: 0x140202,
+    fogDensity: 0.088,
+    hallLightColor: 0xff362c,
+    hallLightIntensity: 28,
+    cabinLightColor: 0xbd655e,
+    cabinLightIntensity: 9.5,
+    backGlowColor: 0xff1e16,
+    backGlowIntensity: 18.0,
+    ambientColor: 0x4d1010,
+    ambientIntensity: 1.05,
+    tint: [1.26, 0.72, 0.7],
+  },
+};
+
+const PSX_POST_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+const PSX_POST_FRAG = /* glsl */ `
+  uniform sampler2D tDiffuse;
+  uniform float uTime;
+  uniform float uGlitch;
+  uniform float uHorrorPulse;
+  uniform vec2 uRes;
+  uniform vec3 uTint;
+  varying vec2 vUv;
+
+  float bayer4(vec2 p) {
+    int x = int(mod(p.x, 4.0));
+    int y = int(mod(p.y, 4.0));
+    int idx = y * 4 + x;
+    if (idx == 0) return 0.0 / 16.0;
+    if (idx == 1) return 8.0 / 16.0;
+    if (idx == 2) return 2.0 / 16.0;
+    if (idx == 3) return 10.0 / 16.0;
+    if (idx == 4) return 12.0 / 16.0;
+    if (idx == 5) return 4.0 / 16.0;
+    if (idx == 6) return 14.0 / 16.0;
+    if (idx == 7) return 6.0 / 16.0;
+    if (idx == 8) return 3.0 / 16.0;
+    if (idx == 9) return 11.0 / 16.0;
+    if (idx == 10) return 1.0 / 16.0;
+    if (idx == 11) return 9.0 / 16.0;
+    if (idx == 12) return 15.0 / 16.0;
+    if (idx == 13) return 7.0 / 16.0;
+    if (idx == 14) return 13.0 / 16.0;
+    return 5.0 / 16.0;
+  }
+
+  float hash12(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+  }
+
+  void main() {
+    vec2 uv = vUv;
+
+    // Slight VHS horizontal tracking wobble on glitches / breach
+    if (uGlitch > 0.01) {
+      float line = floor(uv.y * 90.0);
+      float tear = (hash12(vec2(line, floor(uTime * 24.0))) - 0.5) * 0.06 * uGlitch;
+      if (sin(uv.y * 28.0 + uTime * 35.0) > 0.65) {
+        uv.x += tear;
+      }
+    }
+
+    // Subtle CRT barrel warp
+    vec2 centered = uv - 0.5;
+    uv = 0.5 + centered * (1.0 + dot(centered, centered) * 0.09);
+
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+      gl_FragColor = vec4(0.01, 0.008, 0.008, 1.0);
+      return;
+    }
+
+    // Pixelated sampling grid + chromatic aberration spike during terror
+    float chroma = 0.0014 + uGlitch * 0.011 + uHorrorPulse * 0.004;
+    vec3 col;
+    col.r = texture2D(tDiffuse, uv + vec2(chroma, 0.0)).r;
+    col.g = texture2D(tDiffuse, uv).g;
+    col.b = texture2D(tDiffuse, uv - vec2(chroma, 0.0)).b;
+
+    col *= uTint;
+
+    // Classic PS1 ordered 4x4 Bayer dithering + crisp color banding
+    vec2 pixCoord = floor(uv * uRes);
+    float dither = (bayer4(pixCoord) - 0.5) / 26.0;
+    col += dither;
+    float levels = 24.0;
+    col = floor(clamp(col, 0.0, 1.0) * levels + 0.5) / levels;
+
+    // Dynamic gritty VHS grain
+    float n = (hash12(pixCoord + uTime * 19.0) - 0.5) * (0.042 + uGlitch * 0.14);
+    col += n;
+
+    // Subtle horizontal CRT scanlines
+    float scan = 0.93 + 0.07 * sin(uv.y * uRes.y * 3.14159);
+    col *= scan;
+
+    // Subtle crimson-tinted vignette leaving corridor bright and readable
+    float dist = length(centered * vec2(1.05, 0.95));
+    float vig = smoothstep(1.08, 0.35, dist);
+    col = mix(vec3(0.05, 0.01, 0.01), col, vig * 0.9 + 0.1);
+
+    // Extra crimson wash during breach/ambush
+    col = mix(col, vec3(0.75, 0.05, 0.03), uHorrorPulse * 0.36);
+
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+  }
+`;
+
+export function applyPsxVertexSnap(mat: THREE.MeshStandardMaterial | THREE.MeshBasicMaterial, snapRes = 104): void {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <project_vertex>',
+      `
+      vec4 mvPosition = vec4( transformed, 1.0 );
+      #ifdef USE_INSTANCING
+        mvPosition = instanceMatrix * mvPosition;
+      #endif
+      mvPosition = modelViewMatrix * mvPosition;
+      gl_Position = projectionMatrix * mvPosition;
+      float psxSnap = ${snapRes.toFixed(1)};
+      gl_Position.xyz /= gl_Position.w;
+      gl_Position.xy = floor(gl_Position.xy * psxSnap) / psxSnap;
+      gl_Position.xyz *= gl_Position.w;
+      `
+    );
+  };
+}
+
+export class ElevatorScene {
+  public readonly scene: THREE.Scene;
+  public readonly camera: THREE.PerspectiveCamera;
+  public readonly renderer: THREE.WebGLRenderer;
+  public readonly entityLayer: THREE.Group;
+
+  private readonly renderTarget: THREE.WebGLRenderTarget;
+  private readonly postScene: THREE.Scene;
+  private readonly postCam: THREE.OrthographicCamera;
+  private readonly postMat: THREE.ShaderMaterial;
+
+  private readonly leftDoor: THREE.Mesh;
+  private readonly rightDoor: THREE.Mesh;
+  private readonly doorL2Pivot: THREE.Group;
+  private readonly doorL2Glow: THREE.PointLight;
+  private readonly doorR2Pivot: THREE.Group;
+  private readonly doorR2Glow: THREE.PointLight;
+  private readonly ceilingHatch: THREE.Mesh;
+
+  private readonly corridorGroup: THREE.Group;
+  private readonly lobbyGroup: THREE.Group;
+  private readonly lanternPivots: THREE.Group[] = [];
+  private readonly talismanStrips: THREE.Mesh[] = [];
+  private readonly doubleHappyDecal: THREE.Mesh;
+  private readonly jossPoints: THREE.Points;
+  private readonly titleGhostGroup: THREE.Group;
+
+  private readonly cabinLight: THREE.PointLight;
+  private readonly hallLights: THREE.PointLight[] = [];
+  private readonly hallTubeMats: THREE.MeshBasicMaterial[] = [];
+  private readonly backGlowLight: THREE.PointLight;
+  private readonly ambientLight: THREE.AmbientLight;
+  private readonly diegeticLedCanvas: HTMLCanvasElement;
+  private readonly diegeticLedCtx: CanvasRenderingContext2D;
+  private readonly diegeticLedTex: THREE.CanvasTexture;
+  private readonly diegeticBtnMat: THREE.MeshStandardMaterial;
+
+  private readonly baseCamPos = new THREE.Vector3(0, 1.54, 1.76);
+  private readonly baseLookAt = new THREE.Vector3(0, 1.44, -5.0);
+
+  private currentZone: 0 | 1 | 2 | 3 = 0;
+  private doorProgress = 0;
+  private doorL2Open = 0;
+  private doorR2Open = 0;
+  private hatchOpen = 0;
+  private shakeIntensity = 0;
+  private swayTime = 0;
+  private descendVibration = 0;
+  private jumpscareZoom = 0;
+  private redAlertFlash = 0;
+  private glitchSpike = 0;
+  private flickerPhase = 0;
+  private isLobby = false;
+  private lastLedKey = '';
+  public reduceScare = false;
+
+  constructor(container: HTMLElement, textures: TextureLibrary) {
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(0x090b08);
+    this.scene.fog = new THREE.FogExp2(0x090b08, 0.115);
+
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    const aspect = w / h;
+    const isPortrait = aspect < 0.78;
+    const rw = isPortrait ? 256 : 426;
+    const rh = isPortrait ? 455 : Math.max(240, Math.round(426 / aspect));
+
+    this.camera = new THREE.PerspectiveCamera(isPortrait ? 68 : 56, aspect, 0.05, 40);
+    this.camera.position.copy(this.baseCamPos);
+    this.camera.lookAt(this.baseLookAt);
+
+    this.renderer = new THREE.WebGLRenderer({
+      antialias: false,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h);
+    this.renderer.domElement.style.imageRendering = 'pixelated';
+    this.renderer.shadowMap.enabled = false;
+    this.renderer.toneMapping = THREE.NoToneMapping;
+    container.appendChild(this.renderer.domElement);
+
+    // True crisp PS1 240p offscreen render target (nearest-neighbor!)
+    this.renderTarget = new THREE.WebGLRenderTarget(rw, rh, {
+      magFilter: THREE.NearestFilter,
+      minFilter: THREE.NearestFilter,
+      depthBuffer: true,
+    });
+
+    this.postScene = new THREE.Scene();
+    this.postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    this.postMat = new THREE.ShaderMaterial({
+      uniforms: {
+        tDiffuse: { value: this.renderTarget.texture },
+        uTime: { value: 0 },
+        uGlitch: { value: 0 },
+        uHorrorPulse: { value: 0 },
+        uRes: { value: new THREE.Vector2(rw, rh) },
+        uTint: { value: new THREE.Vector3(0.98, 1.02, 0.9) },
+      },
+      vertexShader: PSX_POST_VERT,
+      fragmentShader: PSX_POST_FRAG,
+      depthWrite: false,
+      depthTest: false,
+    });
+    this.postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.postMat));
+
+    // Lighting
+    this.ambientLight = new THREE.AmbientLight(0x3b4235, 1.55);
+    this.scene.add(this.ambientLight);
+
+    this.cabinLight = new THREE.PointLight(0xd6caa8, 13.5, 8.2, 1.35);
+    this.cabinLight.position.set(0, 2.34, 0.95);
+    this.scene.add(this.cabinLight);
+
+    // ---- RUSTED GHOST-TOWER ELEVATOR CABIN ----
+    const steelMat = new THREE.MeshStandardMaterial({
+      map: textures.rustedWall,
+      roughness: 0.9,
+      metalness: 0.15,
+    });
+    applyPsxVertexSnap(steelMat, 110);
+
+    const darkTrimMat = new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.88 });
+    applyPsxVertexSnap(darkTrimMat, 110);
+
+    const elevFloorMat = new THREE.MeshStandardMaterial({ map: textures.elevatorFloor, roughness: 0.95 });
+    applyPsxVertexSnap(elevFloorMat, 110);
+
+    const cabinFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.5, 4, 4), elevFloorMat);
+    cabinFloor.rotation.x = -Math.PI / 2;
+    cabinFloor.position.set(0, 0, 1.15);
+    this.scene.add(cabinFloor);
+
+    const hazardMat = new THREE.MeshStandardMaterial({ map: textures.hazardStripe, roughness: 0.8 });
+    const threshold = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.015, 0.18), hazardMat);
+    threshold.position.set(0, 0.006, 0.06);
+    this.scene.add(threshold);
+
+    const sideWallGeo = new THREE.PlaneGeometry(2.5, 2.6, 4, 4);
+    const leftCabinWall = new THREE.Mesh(sideWallGeo, steelMat);
+    leftCabinWall.rotation.y = Math.PI / 2;
+    leftCabinWall.position.set(-1.32, 1.3, 1.15);
+    this.scene.add(leftCabinWall);
+
+    const rightCabinWall = new THREE.Mesh(sideWallGeo, steelMat);
+    rightCabinWall.rotation.y = -Math.PI / 2;
+    rightCabinWall.position.set(1.32, 1.3, 1.15);
+    this.scene.add(rightCabinWall);
+
+    const cabinBackWall = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.6), steelMat);
+    cabinBackWall.position.set(0, 1.3, 2.4);
+    cabinBackWall.rotation.y = Math.PI;
+    this.scene.add(cabinBackWall);
+
+    const cabinCeil = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.5), darkTrimMat);
+    cabinCeil.rotation.x = Math.PI / 2;
+    cabinCeil.position.set(0, 2.55, 1.15);
+    this.scene.add(cabinCeil);
+
+    const cabinBulb = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.04, 0.28),
+      new THREE.MeshBasicMaterial({ color: 0xbda77a })
+    );
+    cabinBulb.position.set(0, 2.52, 0.95);
+    this.scene.add(cabinBulb);
+
+    // Front iron jambs
+    const leftJamb = new THREE.Mesh(new THREE.BoxGeometry(0.56, 2.6, 0.22), steelMat);
+    leftJamb.position.set(-1.11, 1.3, 0.08);
+    this.scene.add(leftJamb);
+
+    const rightJamb = new THREE.Mesh(new THREE.BoxGeometry(0.56, 2.6, 0.22), steelMat);
+    rightJamb.position.set(1.11, 1.3, 0.08);
+    this.scene.add(rightJamb);
+
+    const header = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.44, 0.24), darkTrimMat);
+    header.position.set(0, 2.44, 0.08);
+    this.scene.add(header);
+
+    // Hanging yellow Daoist talismans draped across the upper doorframe!
+    const talMat = new THREE.MeshBasicMaterial({
+      map: textures.talisman,
+      transparent: true,
+      alphaTest: 0.2,
+      side: THREE.DoubleSide,
+    });
+    [-0.76, 0.76].forEach((tx, idx) => {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.34), talMat);
+      strip.position.set(tx, 2.08, 0.14 + (idx % 2) * 0.01);
+      strip.rotation.z = (idx % 2 === 0 ? 1 : -1) * 0.07;
+      this.scene.add(strip);
+      this.talismanStrips.push(strip);
+    });
+
+    // Left jamb Taoist warning plaque
+    const plaque = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.32, 0.4),
+      new THREE.MeshBasicMaterial({ map: textures.safetyPlaque })
+    );
+    plaque.position.set(-1.05, 1.48, 0.195);
+    this.scene.add(plaque);
+
+    // Right jamb corroded bakelite button panel
+    const panelBacking = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.04), darkTrimMat);
+    panelBacking.position.set(1.06, 1.24, 0.185);
+    this.scene.add(panelBacking);
+
+    this.diegeticBtnMat = new THREE.MeshStandardMaterial({
+      color: 0x3b1210,
+      emissive: 0xc9281e,
+      emissiveIntensity: 0.35,
+      roughness: 0.5,
+    });
+    const diegeticBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.025, 12), this.diegeticBtnMat);
+    diegeticBtn.rotation.x = Math.PI / 2;
+    diegeticBtn.position.set(1.06, 1.12, 0.205);
+    this.scene.add(diegeticBtn);
+
+    // Diegetic pixelated red LED floor indicator above doors
+    this.diegeticLedCanvas = document.createElement('canvas');
+    this.diegeticLedCanvas.width = 160;
+    this.diegeticLedCanvas.height = 40;
+    this.diegeticLedCtx = this.diegeticLedCanvas.getContext('2d')!;
+    this.diegeticLedCtx.imageSmoothingEnabled = false;
+    this.diegeticLedTex = new THREE.CanvasTexture(this.diegeticLedCanvas);
+    this.diegeticLedTex.magFilter = THREE.NearestFilter;
+    this.diegeticLedTex.minFilter = THREE.NearestFilter;
+    this.diegeticLedTex.colorSpace = THREE.SRGBColorSpace;
+    const ledScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.76, 0.19),
+      new THREE.MeshBasicMaterial({ map: this.diegeticLedTex })
+    );
+    ledScreen.position.set(0, 2.28, 0.206);
+    this.scene.add(ledScreen);
+    this.updateLedDisplay(50, false);
+
+    // Sliding rusted steel doors plastered with blood handprints & talismans
+    const doorMatL = new THREE.MeshStandardMaterial({ map: textures.elevatorDoor, roughness: 0.85 });
+    applyPsxVertexSnap(doorMatL, 108);
+    const dTexR = textures.elevatorDoor.clone();
+    dTexR.needsUpdate = true;
+    dTexR.repeat.set(-1, 1);
+    dTexR.offset.set(1, 0);
+    const doorMatR = new THREE.MeshStandardMaterial({ map: dTexR, roughness: 0.85 });
+    applyPsxVertexSnap(doorMatR, 108);
+
+    const doorGeo = new THREE.BoxGeometry(0.84, 2.24, 0.055, 2, 4, 1);
+    this.leftDoor = new THREE.Mesh(doorGeo, doorMatL);
+    this.leftDoor.position.set(-0.42, 1.12, -0.01);
+    this.scene.add(this.leftDoor);
+
+    this.rightDoor = new THREE.Mesh(doorGeo, doorMatR);
+    this.rightDoor.position.set(0.42, 1.12, -0.01);
+    this.scene.add(this.rightDoor);
+
+    // ---- HAUNTED CHINESE FOLK-HORROR CORRIDOR ----
+    this.corridorGroup = new THREE.Group();
+    this.scene.add(this.corridorGroup);
+
+    const floorMat = new THREE.MeshStandardMaterial({ map: textures.corridorFloor, roughness: 0.92 });
+    const wallMat = new THREE.MeshStandardMaterial({ map: textures.corridorWall, roughness: 0.95 });
+    const ceilMat = new THREE.MeshStandardMaterial({ map: textures.corridorCeiling, roughness: 0.98 });
+    applyPsxVertexSnap(floorMat, 96);
+    applyPsxVertexSnap(wallMat, 96);
+    applyPsxVertexSnap(ceilMat, 96);
+
+    const hallLen = 19.0;
+    const hallWidth = 3.5;
+    const hallHeight = 2.82;
+
+    const cFloor = new THREE.Mesh(new THREE.PlaneGeometry(hallWidth, hallLen, 6, 16), floorMat);
+    cFloor.rotation.x = -Math.PI / 2;
+    cFloor.position.set(0, 0, -hallLen / 2 - 0.02);
+    this.corridorGroup.add(cFloor);
+
+    const cLeft = new THREE.Mesh(new THREE.PlaneGeometry(hallLen, hallHeight, 14, 4), wallMat);
+    cLeft.rotation.y = Math.PI / 2;
+    cLeft.position.set(-hallWidth / 2, hallHeight / 2, -hallLen / 2);
+    this.corridorGroup.add(cLeft);
+
+    const cRight = new THREE.Mesh(new THREE.PlaneGeometry(hallLen, hallHeight, 14, 4), wallMat);
+    cRight.rotation.y = -Math.PI / 2;
+    cRight.position.set(hallWidth / 2, hallHeight / 2, -hallLen / 2);
+    this.corridorGroup.add(cRight);
+
+    const cCeil = new THREE.Mesh(new THREE.PlaneGeometry(hallWidth, hallLen, 4, 12), ceilMat);
+    cCeil.rotation.x = Math.PI / 2;
+    cCeil.position.set(0, hallHeight, -hallLen / 2);
+    this.corridorGroup.add(cCeil);
+
+    const backWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(hallWidth, hallHeight),
+      new THREE.MeshStandardMaterial({ color: 0x100807, roughness: 1.0 })
+    );
+    backWall.position.set(0, hallHeight / 2, -hallLen + 0.02);
+    this.corridorGroup.add(backWall);
+
+    // Massive blood-dripping double happiness 囍 cutout at far end for red-zone dread
+    this.doubleHappyDecal = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.5, 1.5),
+      new THREE.MeshBasicMaterial({ map: textures.doubleHappy, transparent: true, alphaTest: 0.2 })
+    );
+    this.doubleHappyDecal.position.set(0, 1.38, -14.8);
+    this.doubleHappyDecal.visible = false;
+    this.corridorGroup.add(this.doubleHappyDecal);
+
+    // Concrete pilasters & crossbeams
+    const beamMat = new THREE.MeshStandardMaterial({ color: 0x22201c, roughness: 0.96 });
+    applyPsxVertexSnap(beamMat, 96);
+    for (const pz of [-2.4, -7.8, -13.0]) {
+      for (const side of [-1, 1]) {
+        const pil = new THREE.Mesh(new THREE.BoxGeometry(0.18, hallHeight, 0.24), beamMat);
+        pil.position.set(side * (hallWidth / 2 - 0.05), hallHeight / 2, pz);
+        this.corridorGroup.add(pil);
+      }
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(hallWidth, 0.16, 0.22), beamMat);
+      beam.position.set(0, hallHeight - 0.08, pz);
+      this.corridorGroup.add(beam);
+    }
+
+    // Hanging Paper Lanterns (奠) & flickering bare bulbs down the corridor
+    const lanternMat = new THREE.MeshBasicMaterial({ map: textures.lanternTex });
+    const tubeZs = [-2.9, -7.2, -12.1];
+    tubeZs.forEach((tz, idx) => {
+      const tMat = new THREE.MeshBasicMaterial({ color: 0x9eb084 });
+      this.hallTubeMats.push(tMat);
+      const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.05, 0.16), tMat);
+      fixture.position.set(0, hallHeight - 0.05, tz);
+      this.corridorGroup.add(fixture);
+
+      const light = new THREE.PointLight(0xaab88d, idx === 0 ? 18 : idx === 1 ? 15 : 12, 12, 1.45);
+      light.position.set(0, hallHeight - 0.35, tz);
+      this.corridorGroup.add(light);
+      this.hallLights.push(light);
+
+      // Pair of swaying paper lanterns flanking the hall
+      for (const side of [-1, 1]) {
+        if ((idx + (side > 0 ? 1 : 0)) % 2 === 0) continue;
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 1.18, hallHeight - 0.05, tz + 0.2);
+        const cord = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.34, 0.02), darkTrimMat);
+        cord.position.y = -0.17;
+        pivot.add(cord);
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.36, 8), lanternMat);
+        body.position.y = -0.46;
+        pivot.add(body);
+        const tassel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.04), new THREE.MeshBasicMaterial({ color: 0x7d100c }));
+        tassel.position.y = -0.74;
+        pivot.add(tassel);
+        this.corridorGroup.add(pivot);
+        this.lanternPivots.push(pivot);
+      }
+    });
+
+    // Safe exit sign at distant end
+    const exitSign = new THREE.Mesh(
+      new THREE.BoxGeometry(0.66, 0.24, 0.06),
+      new THREE.MeshBasicMaterial({ map: textures.exitSign })
+    );
+    exitSign.position.set(0, 2.38, -hallLen + 0.14);
+    this.corridorGroup.add(exitSign);
+
+    this.backGlowLight = new THREE.PointLight(0x4b9963, 4.5, 11, 1.4);
+    this.backGlowLight.position.set(0, 2.0, -hallLen + 1.4);
+    this.corridorGroup.add(this.backGlowLight);
+
+    // Red-brown wooden Taiwanese/HK apartment doors with 福 decals & 404 talismans
+    const aptDoorMat = new THREE.MeshStandardMaterial({ map: textures.aptDoor, roughness: 0.85 });
+    const aptDamagedMat = new THREE.MeshStandardMaterial({ map: textures.aptDoorDamaged, roughness: 0.9 });
+    applyPsxVertexSnap(aptDoorMat, 96);
+    applyPsxVertexSnap(aptDamagedMat, 96);
+    const staticDoorGeo = new THREE.BoxGeometry(0.06, 2.08, 0.96, 1, 3, 2);
+
+    const doorL1 = new THREE.Mesh(staticDoorGeo, aptDoorMat);
+    doorL1.position.set(-hallWidth / 2 + 0.03, 1.04, -3.55);
+    this.corridorGroup.add(doorL1);
+
+    const doorL3 = new THREE.Mesh(staticDoorGeo, aptDoorMat);
+    doorL3.position.set(-hallWidth / 2 + 0.03, 1.04, -10.8);
+    this.corridorGroup.add(doorL3);
+
+    const doorR1 = new THREE.Mesh(staticDoorGeo, aptDoorMat);
+    doorR1.position.set(hallWidth / 2 - 0.03, 1.04, -3.55);
+    this.corridorGroup.add(doorR1);
+
+    const doorR3 = new THREE.Mesh(staticDoorGeo, aptDoorMat);
+    doorR3.position.set(hallWidth / 2 - 0.03, 1.04, -10.8);
+    this.corridorGroup.add(doorR3);
+
+    const l2Recess = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 2.1), new THREE.MeshBasicMaterial({ color: 0x090806 }));
+    l2Recess.rotation.y = Math.PI / 2;
+    l2Recess.position.set(-hallWidth / 2 + 0.005, 1.05, -6.25);
+    this.corridorGroup.add(l2Recess);
+
+    const r2Recess = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 2.1), new THREE.MeshBasicMaterial({ color: 0x1c0202 }));
+    r2Recess.rotation.y = -Math.PI / 2;
+    r2Recess.position.set(hallWidth / 2 - 0.005, 1.05, -6.25);
+    this.corridorGroup.add(r2Recess);
+
+    // Interactive Door L2 (secret 15th survivor)
+    this.doorL2Pivot = new THREE.Group();
+    this.doorL2Pivot.position.set(-hallWidth / 2 + 0.035, 0, -6.73);
+    const doorL2Mesh = new THREE.Mesh(staticDoorGeo, aptDoorMat);
+    doorL2Mesh.position.set(0, 1.04, 0.48);
+    this.doorL2Pivot.add(doorL2Mesh);
+    this.corridorGroup.add(this.doorL2Pivot);
+
+    this.doorL2Glow = new THREE.PointLight(0xffd088, 0, 3.8, 1.6);
+    this.doorL2Glow.position.set(-hallWidth / 2 + 0.35, 1.35, -6.25);
+    this.corridorGroup.add(this.doorL2Glow);
+
+    // Interactive Door R2 (ambush breach 404 door)
+    this.doorR2Pivot = new THREE.Group();
+    this.doorR2Pivot.position.set(hallWidth / 2 - 0.035, 0, -6.73);
+    const doorR2Mesh = new THREE.Mesh(staticDoorGeo, aptDamagedMat);
+    doorR2Mesh.position.set(0, 1.04, 0.48);
+    this.doorR2Pivot.add(doorR2Mesh);
+    this.corridorGroup.add(this.doorR2Pivot);
+
+    this.doorR2Glow = new THREE.PointLight(0xff1b14, 0, 4.8, 1.4);
+    this.doorR2Glow.position.set(hallWidth / 2 - 0.35, 1.35, -6.25);
+    this.corridorGroup.add(this.doorR2Glow);
+
+    // Ceiling Hatch above mid-hall
+    const hatchVoid = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 1.15), new THREE.MeshBasicMaterial({ color: 0x020101 }));
+    hatchVoid.rotation.x = Math.PI / 2;
+    hatchVoid.position.set(0, hallHeight - 0.004, -5.2);
+    this.corridorGroup.add(hatchVoid);
+
+    this.ceilingHatch = new THREE.Mesh(
+      new THREE.BoxGeometry(1.12, 0.05, 1.12),
+      new THREE.MeshStandardMaterial({ color: 0x221d18, roughness: 0.92 })
+    );
+    this.ceilingHatch.position.set(0, hallHeight - 0.025, -5.2);
+    this.corridorGroup.add(this.ceilingHatch);
+
+    // Small altar incense stand silhouette against right front corner (instead of ceramic pot)
+    const altar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.56, 0.42),
+      new THREE.MeshStandardMaterial({ color: 0x361410, roughness: 0.9 })
+    );
+    altar.position.set(hallWidth / 2 - 0.24, 0.28, -1.85);
+    this.corridorGroup.add(altar);
+    const burner = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.06, 0.1, 8),
+      new THREE.MeshStandardMaterial({ color: 0x8f6b29, roughness: 0.5 })
+    );
+    burner.position.set(hallWidth / 2 - 0.24, 0.6, -1.85);
+    this.corridorGroup.add(burner);
+    // 3 glowing red incense sticks
+    for (const oz of [-0.03, 0, 0.03]) {
+      const stick = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.14, 0.01), new THREE.MeshBasicMaterial({ color: 0xff3b18 }));
+      stick.position.set(hallWidth / 2 - 0.24, 0.72, -1.85 + oz);
+      this.corridorGroup.add(stick);
+    }
+
+    // Drifting golden Joss Paper (冥紙/金紙) hugging edges so center sightline is crystal clear!
+    const jossCount = 18;
+    const jossPos = new Float32Array(jossCount * 3);
+    for (let i = 0; i < jossCount; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      jossPos[i * 3] = side * (0.78 + Math.random() * 0.75);
+      jossPos[i * 3 + 1] = Math.random() * 2.6;
+      jossPos[i * 3 + 2] = -1.2 - Math.random() * 11.5;
+    }
+    const jossGeo = new THREE.BufferGeometry();
+    jossGeo.setAttribute('position', new THREE.BufferAttribute(jossPos, 3));
+    const jossMat = new THREE.PointsMaterial({
+      map: textures.jossPaper,
+      size: 0.055,
+      transparent: true,
+      opacity: 0.65,
+      alphaTest: 0.15,
+      depthWrite: false,
+    });
+    this.jossPoints = new THREE.Points(jossGeo, jossMat);
+    this.corridorGroup.add(this.jossPoints);
+
+    // Eerie distant Heiwuchang silhouette visible ONLY on the Title Screen diorama!
+    this.titleGhostGroup = new THREE.Group();
+    const gBody = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.85, 0.24), new THREE.MeshBasicMaterial({ color: 0x050303 }));
+    gBody.position.y = 0.92;
+    const gHat = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 0.55, 6), new THREE.MeshBasicMaterial({ map: textures.faces.wuchangHat }));
+    gHat.position.y = 2.08;
+    const gEyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.04), new THREE.MeshBasicMaterial({ color: 0xff1e14 }));
+    gEyeL.position.set(-0.07, 1.72, 0.13);
+    const gEyeR = gEyeL.clone();
+    gEyeR.position.x = 0.07;
+    this.titleGhostGroup.add(gBody, gHat, gEyeL, gEyeR);
+    this.titleGhostGroup.position.set(0, 0, -9.2);
+    this.corridorGroup.add(this.titleGhostGroup);
+
+    // ---- 1F DAWN LOBBY ----
+    this.lobbyGroup = new THREE.Group();
+    this.lobbyGroup.visible = false;
+    this.scene.add(this.lobbyGroup);
+    const lobbyFloor = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 16),
+      new THREE.MeshStandardMaterial({ map: textures.lobbyFloor, roughness: 0.5 })
+    );
+    lobbyFloor.rotation.x = -Math.PI / 2;
+    lobbyFloor.position.set(0, 0, -8);
+    this.lobbyGroup.add(lobbyFloor);
+    const morningBackdrop = new THREE.Mesh(
+      new THREE.PlaneGeometry(16, 6),
+      new THREE.MeshBasicMaterial({ color: 0xf7e7c4 })
+    );
+    morningBackdrop.position.set(0, 2.2, -13.5);
+    this.lobbyGroup.add(morningBackdrop);
+    const sunLight = new THREE.PointLight(0xffdfb0, 36, 22, 1.0);
+    sunLight.position.set(0, 3.2, -8.5);
+    this.lobbyGroup.add(sunLight);
+
+    // ---- ENTITY LAYER ----
+    this.entityLayer = new THREE.Group();
+    this.scene.add(this.entityLayer);
+  }
+
+  public setTitleGhostVisible(visible: boolean): void {
+    this.titleGhostGroup.visible = visible;
+  }
+
+  public setDoorOpenProgress(t: number): void {
+    this.doorProgress = Math.max(0, Math.min(1, t));
+    const offset = this.doorProgress * 0.84;
+    this.leftDoor.position.x = -0.42 - offset;
+    this.rightDoor.position.x = 0.42 + offset;
+  }
+
+  public setButtonGlow(state: 'locked' | 'ready' | 'pressed'): void {
+    if (state === 'locked') {
+      this.diegeticBtnMat.emissive.setHex(0x521d0c);
+      this.diegeticBtnMat.emissiveIntensity = 0.3;
+    } else if (state === 'ready') {
+      this.diegeticBtnMat.emissive.setHex(0xff2a1e);
+      this.diegeticBtnMat.emissiveIntensity = 1.9;
+    } else {
+      this.diegeticBtnMat.emissive.setHex(0xff9f40);
+      this.diegeticBtnMat.emissiveIntensity = 2.2;
+    }
+  }
+
+  public setZone(zone: 0 | 1 | 2 | 3): void {
+    this.currentZone = zone;
+    this.isLobby = false;
+    this.corridorGroup.visible = true;
+    this.lobbyGroup.visible = false;
+    this.doubleHappyDecal.visible = zone >= 2;
+
+    const p = ZONE_PALETTES[zone];
+    (this.scene.fog as THREE.FogExp2).color.setHex(p.fogColor);
+    (this.scene.fog as THREE.FogExp2).density = p.fogDensity;
+    this.scene.background = new THREE.Color(p.fogColor);
+
+    this.ambientLight.color.setHex(p.ambientColor);
+    this.ambientLight.intensity = p.ambientIntensity;
+    this.cabinLight.color.setHex(p.cabinLightColor);
+    this.cabinLight.intensity = p.cabinLightIntensity;
+    this.backGlowLight.color.setHex(p.backGlowColor);
+    this.backGlowLight.intensity = p.backGlowIntensity;
+    this.postMat.uniforms.uTint.value.set(p.tint[0], p.tint[1], p.tint[2]);
+
+    this.hallLights.forEach((light, i) => {
+      light.color.setHex(p.hallLightColor);
+      light.intensity = p.hallLightIntensity * (i === 0 ? 1.0 : i === 1 ? 0.85 : 0.65);
+    });
+    this.hallTubeMats.forEach((mat) => {
+      mat.color.setHex(p.hallLightColor);
+    });
+  }
+
+  public setLobbyMode(): void {
+    this.isLobby = true;
+    this.corridorGroup.visible = false;
+    this.lobbyGroup.visible = true;
+    (this.scene.fog as THREE.FogExp2).color.setHex(0xe8dec8);
+    (this.scene.fog as THREE.FogExp2).density = 0.036;
+    this.scene.background = new THREE.Color(0xeee2c8);
+    this.ambientLight.color.setHex(0xfff0d4);
+    this.ambientLight.intensity = 1.5;
+    this.cabinLight.color.setHex(0xffebd0);
+    this.cabinLight.intensity = 10;
+    this.postMat.uniforms.uTint.value.set(1.04, 1.0, 0.92);
+  }
+
+  public updateLedDisplay(floor: number, descending: boolean): void {
+    const key = `${floor}-${descending ? 1 : 0}`;
+    if (key === this.lastLedKey) return;
+    this.lastLedKey = key;
+
+    const ctx = this.diegeticLedCtx;
+    ctx.fillStyle = '#090404';
+    ctx.fillRect(0, 0, 160, 40);
+    ctx.strokeStyle = '#3b1c18';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1, 1, 158, 38);
+
+    const col = floor === 1 ? '#57e39c' : floor <= 19 ? '#ff2a1e' : '#e08b2d';
+    ctx.fillStyle = col;
+    ctx.font = 'bold 24px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const arrow = floor === 1 ? '■' : descending ? '▼' : '●';
+    ctx.fillText(`${arrow} ${String(floor).padStart(2, '0')}F`, 80, 21);
+    this.diegeticLedTex.needsUpdate = true;
+  }
+
+  public setInteractiveDoors(l2Open: number, r2Open: number, hatchOpen: number): void {
+    this.doorL2Open = l2Open;
+    this.doorR2Open = r2Open;
+    this.hatchOpen = hatchOpen;
+  }
+
+  public triggerShake(amount: number): void {
+    const scale = this.reduceScare ? 0.35 : 1.0;
+    this.shakeIntensity = Math.max(this.shakeIntensity, amount * scale);
+    this.glitchSpike = Math.max(this.glitchSpike, amount * scale * 0.95);
+  }
+
+  public setDescendVibration(v: number): void {
+    this.descendVibration = v;
+  }
+
+  public setJumpscareZoom(z: number): void {
+    this.jumpscareZoom = z;
+  }
+
+  public triggerRedAlert(amount: number): void {
+    this.redAlertFlash = Math.max(this.redAlertFlash, amount);
+    this.glitchSpike = Math.max(this.glitchSpike, amount * 0.85);
+  }
+
+  public clearEntities(): void {
+    while (this.entityLayer.children.length > 0) {
+      this.entityLayer.remove(this.entityLayer.children[0]);
+    }
+  }
+
+  public resize(w: number, h: number): void {
+    const aspect = w / h;
+    const isPortrait = aspect < 0.78;
+    const rw = isPortrait ? 256 : 426;
+    const rh = isPortrait ? 455 : Math.max(240, Math.round(426 / aspect));
+    this.camera.aspect = aspect;
+    this.camera.fov = isPortrait ? 68 : 56;
+    this.camera.updateProjectionMatrix();
+    this.renderTarget.setSize(rw, rh);
+    this.postMat.uniforms.uRes.value.set(rw, rh);
+    this.renderer.setSize(w, h);
+  }
+
+  public update(dt: number): void {
+    this.swayTime += dt;
+    this.flickerPhase += dt;
+
+    // Gentle eerie swaying of lanterns & paper talismans
+    this.lanternPivots.forEach((p, idx) => {
+      p.rotation.z = Math.sin(this.swayTime * 1.1 + idx * 1.4) * 0.085;
+    });
+    this.talismanStrips.forEach((s, idx) => {
+      s.rotation.x = Math.sin(this.swayTime * 1.6 + idx * 0.9) * 0.06;
+    });
+
+    // Slowly falling golden Joss Paper (冥紙) along corridor walls
+    const pos = this.jossPoints.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      let y = pos.getY(i) - dt * (0.24 + (i % 4) * 0.04);
+      let x = pos.getX(i) + Math.sin(this.swayTime * 1.4 + i) * dt * 0.06;
+      if (y < 0.08) {
+        y = 2.6;
+        const side = i % 2 === 0 ? -1 : 1;
+        x = side * (0.82 + Math.random() * 0.68);
+      }
+      pos.setY(i, y);
+      pos.setX(i, x);
+    }
+    pos.needsUpdate = true;
+
+    this.doorL2Pivot.rotation.y = this.doorL2Open * 1.15;
+    this.doorL2Glow.intensity = this.doorL2Open * 6.0;
+
+    this.doorR2Pivot.rotation.y = -this.doorR2Open * 1.38;
+    this.doorR2Glow.intensity = this.doorR2Open * 10.5;
+
+    this.ceilingHatch.position.y = 2.795 + this.hatchOpen * 0.25;
+    this.ceilingHatch.position.x = this.hatchOpen * 0.92;
+    this.ceilingHatch.rotation.z = this.hatchOpen * 0.35;
+
+    // Aggressive haunted bulb flickering in deeper zones
+    if (!this.isLobby) {
+      const p = ZONE_PALETTES[this.currentZone];
+      this.hallLights.forEach((light, i) => {
+        const baseScale = i === 0 ? 1.0 : i === 1 ? 0.85 : 0.65;
+        let mult = 1.0;
+        if (this.currentZone === 0 && i === 2) {
+          mult = Math.sin(this.flickerPhase * 22) > 0.78 ? 0.25 : 1.0;
+        } else if (this.currentZone === 1 && i >= 1) {
+          mult = Math.sin(this.flickerPhase * (16 + i * 9)) > 0.68 ? 0.15 : 1.0;
+        } else if (this.currentZone === 2) {
+          mult = Math.sin(this.flickerPhase * (13 + i * 5)) > 0.55 ? 0.18 : 1.0;
+        } else if (this.currentZone === 3) {
+          mult = Math.sin(this.flickerPhase * 9.0 + i) > 0.15 ? 1.15 : 0.08;
+        }
+        light.intensity = p.hallLightIntensity * baseScale * mult;
+        this.hallTubeMats[i].color.setHex(p.hallLightColor).multiplyScalar(0.3 + 0.7 * mult);
+      });
+    }
+
+    // Red alert & glitch decay
+    this.redAlertFlash = Math.max(0, this.redAlertFlash - dt * 1.8);
+    this.glitchSpike = Math.max(0, this.glitchSpike - dt * 1.6);
+
+    // Camera sway + shake + lunge zoom
+    this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 2.2);
+    const sx = (Math.random() - 0.5) * this.shakeIntensity * 0.18;
+    const sy = (Math.random() - 0.5) * this.shakeIntensity * 0.14;
+    const vibY = Math.sin(this.swayTime * 48) * this.descendVibration * 0.01;
+
+    this.camera.position.set(
+      this.baseCamPos.x + Math.sin(this.swayTime * 0.75) * 0.02 + sx,
+      this.baseCamPos.y + Math.sin(this.swayTime * 1.35) * 0.015 + sy + vibY,
+      this.baseCamPos.z - this.jumpscareZoom * 0.68
+    );
+    this.camera.lookAt(
+      this.baseLookAt.x + Math.sin(this.swayTime * 0.45) * 0.03 + sx * 0.5,
+      this.baseLookAt.y + sy * 0.5,
+      this.baseLookAt.z
+    );
+
+    // Render 3D scene to low-res PS1 target, then composite with Bayer dither / VHS pass
+    this.postMat.uniforms.uTime.value = this.swayTime;
+    this.postMat.uniforms.uGlitch.value = this.reduceScare ? this.glitchSpike * 0.25 : this.glitchSpike;
+    this.postMat.uniforms.uHorrorPulse.value = this.reduceScare ? this.redAlertFlash * 0.22 : this.redAlertFlash;
+
+    this.renderer.setRenderTarget(this.renderTarget);
+    this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    this.renderer.render(this.postScene, this.postCam);
+  }
+
+  public getDoorProgress(): number {
+    return this.doorProgress;
+  }
+
+  public dispose(): void {
+    this.renderTarget.dispose();
+    this.renderer.dispose();
+  }
+}
