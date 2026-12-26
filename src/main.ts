@@ -1,9 +1,10 @@
 import { ElevatorAudio } from './audio';
-import { animateEntity, applyMimicReveal, spawnEntity, type SpawnedEntity } from './entities';
+import { animateEntity, applyEntityZoneTint, applyMimicReveal, spawnEntity, type SpawnedEntity } from './entities';
 import { generateRun, isBlueToneHuman, isSuitPassenger } from './generator';
 import { HUMAN_IDS, MIMIC_IDS, MONSTER_IDS, TRANSLATIONS } from './i18n';
 import { generateRandomSeed, getDailySeed } from './rng';
 import { ElevatorScene } from './scene';
+import { buildSpriteLibrary, type SpriteLibrary } from './sprites';
 import { loadSave, persistSave } from './storage';
 import { buildTextureLibrary, type TextureLibrary } from './textures';
 import type {
@@ -33,6 +34,7 @@ class HumanElevatorApp {
   private readonly save: SaveData;
   private readonly audio: ElevatorAudio;
   private readonly textures: TextureLibrary;
+  private readonly sprites: SpriteLibrary;
   private readonly view: ElevatorScene;
 
   private lang: Lang;
@@ -117,7 +119,8 @@ class HumanElevatorApp {
 
     const container = el('canvas-container');
     this.textures = buildTextureLibrary();
-    this.view = new ElevatorScene(container, this.textures);
+    this.sprites = buildSpriteLibrary();
+    this.view = new ElevatorScene(container, this.textures, this.sprites);
     this.view.reduceScare = this.save.reduceScare;
     this.view.setDoorOpenProgress(this.doorProgress);
     this.view.setZone(0);
@@ -586,7 +589,8 @@ class HumanElevatorApp {
     // Spawn floor entities hidden or at far corridor while door slides open
     this.clearFloorEntities();
     this.spawned = plan.entities.map((spec) => {
-      const se = spawnEntity(spec, this.textures);
+      const se = spawnEntity(spec, this.sprites);
+      applyEntityZoneTint(se, plan.zone);
       this.view.entityLayer.add(se.root);
       return se;
     });
@@ -680,12 +684,23 @@ class HumanElevatorApp {
     this.breachEntity = ent.spec;
     this.discover(ent.spec.variant);
     if (ent.spec.category === 'mimic') {
-      applyMimicReveal(ent, this.textures);
+      applyMimicReveal(ent, this.sprites);
     }
-    // Snap horror right inside the cabin facing camera
+    // Snap horror pixel billboard right inside the cabin facing camera
     ent.root.visible = true;
     ent.root.rotation.y = 0;
-    ent.root.position.set(0, 0, 0.72);
+    const v = ent.spec.variant;
+    const breachY =
+      v === 'quad_sprint'
+        ? 0.52
+        : v === 'giant_eye'
+          ? 0.34
+          : v === 'tall_shadow' || v === 'chaser_brute' || v === 'pyramid_cage'
+            ? -0.34
+            : -0.14;
+    ent.root.position.set(0, breachY, 0.72);
+    ent.spritePivot.position.set(0, 0, 0);
+    ent.spritePivot.rotation.set(0, 0, 0);
     this.view.entityLayer.add(ent.root);
 
     this.phase = 'jumpscare';
@@ -927,7 +942,7 @@ class HumanElevatorApp {
           this.doorL2Open = Math.min(1, this.doorL2Open + dt * 2.2);
           if (ent.root.position.x < -0.04) {
             ent.root.position.x = Math.min(0, ent.root.position.x + dt * 1.65);
-            ent.root.rotation.y = Math.PI / 2 * Math.max(0, -ent.root.position.x / 1.55);
+            ent.root.rotation.y = 0;
             animateEntity(ent, dt);
             continue;
           }
@@ -943,7 +958,7 @@ class HumanElevatorApp {
           this.doorR2Open = Math.min(1, this.doorR2Open + dt * 5.0);
           if (ent.root.position.x > 0.04) {
             ent.root.position.x = Math.max(0, ent.root.position.x - dt * 2.8);
-            ent.root.rotation.y = -Math.PI / 2 * Math.max(0, ent.root.position.x / 1.55);
+            ent.root.rotation.y = 0;
             animateEntity(ent, dt);
             continue;
           }
@@ -980,7 +995,7 @@ class HumanElevatorApp {
 
         // Mimic live reveal when stepping into lantern light
         if (s.category === 'mimic' && !ent.revealApplied && ent.root.position.z >= ent.revealBaseZ) {
-          applyMimicReveal(ent, this.textures);
+          applyMimicReveal(ent, this.sprites);
           this.audio.playMimicReveal();
           this.view.triggerShake(0.32);
           this.view.triggerRedAlert(0.45);

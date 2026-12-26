@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { TextureLibrary } from './textures';
+import type { SpriteLibrary } from './sprites';
 
 export interface SceneZonePalette {
   fogColor: number;
@@ -18,14 +19,14 @@ export interface SceneZonePalette {
 const ZONE_PALETTES: Record<0 | 1 | 2 | 3, SceneZonePalette> = {
   // 50F - 36F: Balanced moody cold apartment fluorescent (crisp faces, zero blown-out white walls!)
   0: {
-    fogColor: 0x0f1412,
-    fogDensity: 0.044,
+    fogColor: 0x101815,
+    fogDensity: 0.034,
     hallLightColor: 0xd9e6df,
     hallLightIntensity: 24,
     cabinLightColor: 0xd8dcd4,
     cabinLightIntensity: 13.5,
-    backGlowColor: 0x45ad72,
-    backGlowIntensity: 8.5,
+    backGlowColor: 0x4dbf7e,
+    backGlowIntensity: 13.0,
     ambientColor: 0x5c645e,
     ambientIntensity: 1.48,
     tint: [0.99, 1.01, 0.99],
@@ -149,19 +150,19 @@ const PSX_POST_FRAG = /* glsl */ `
 
     col *= uTint;
 
-    // Crisp PS1/PS2-era ordered 4x4 Bayer dithering (clean readability!)
+    // Authentic PS1/retro 270p ordered 4x4 Bayer dithering
     vec2 pixCoord = floor(uv * uRes);
-    float dither = (bayer4(pixCoord) - 0.5) / 40.0;
+    float dither = (bayer4(pixCoord) - 0.5) / 34.0;
     col += dither;
-    float levels = 36.0;
+    float levels = 32.0;
     col = floor(clamp(col, 0.0, 1.0) * levels + 0.5) / levels;
 
     // Subtle gritty VHS grain
-    float n = (hash12(pixCoord + uTime * 19.0) - 0.5) * (0.024 + uGlitch * 0.14);
+    float n = (hash12(pixCoord + uTime * 19.0) - 0.5) * (0.026 + uGlitch * 0.14);
     col += n;
 
     // Light CRT scanlines
-    float scan = 0.96 + 0.04 * sin(uv.y * uRes.y * 3.14159);
+    float scan = 0.945 + 0.055 * sin(uv.y * uRes.y * 3.14159);
     col *= scan;
 
     // Subtle edge vignette preserving bright clear center
@@ -252,7 +253,7 @@ export class ElevatorScene {
   private lastLedKey = '';
   public reduceScare = false;
 
-  constructor(container: HTMLElement, textures: TextureLibrary) {
+  constructor(container: HTMLElement, textures: TextureLibrary, sprites: SpriteLibrary) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x090b08);
     this.scene.fog = new THREE.FogExp2(0x090b08, 0.115);
@@ -261,8 +262,8 @@ export class ElevatorScene {
     const h = container.clientHeight || window.innerHeight;
     const aspect = w / h;
     const isPortrait = aspect < 0.78;
-    const rw = isPortrait ? 384 : 640;
-    const rh = isPortrait ? 682 : Math.max(360, Math.round(640 / aspect));
+    const rw = isPortrait ? 288 : 480;
+    const rh = isPortrait ? 512 : Math.max(270, Math.round(480 / aspect));
 
     this.camera = new THREE.PerspectiveCamera(isPortrait ? 68 : 56, aspect, 0.05, 40);
     this.camera.position.copy(this.baseCamPos);
@@ -279,7 +280,7 @@ export class ElevatorScene {
     this.renderer.toneMapping = THREE.NoToneMapping;
     container.appendChild(this.renderer.domElement);
 
-    // Sharp retro PS1/PS2 360p offscreen render target (crisp pixels, readable faces!)
+    // Classic retro PS1/Doom-era 270p offscreen render target (crunchy pixels, readable pixel-art sprites!)
     this.renderTarget = new THREE.WebGLRenderTarget(rw, rh, {
       magFilter: THREE.NearestFilter,
       minFilter: THREE.NearestFilter,
@@ -680,18 +681,20 @@ export class ElevatorScene {
     this.jossPoints = new THREE.Points(jossGeo, jossMat);
     this.corridorGroup.add(this.jossPoints);
 
-    // Eerie distant Heiwuchang silhouette visible ONLY on the Title Screen diorama!
+    // Eerie distant Heiwuchang pixel-art billboard visible ONLY on the Title Screen diorama!
     this.titleGhostGroup = new THREE.Group();
-    const gBody = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.85, 0.24), new THREE.MeshBasicMaterial({ color: 0x050303 }));
-    gBody.position.y = 0.92;
-    const gHat = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 0.55, 6), new THREE.MeshBasicMaterial({ map: textures.faces.wuchangHat }));
-    gHat.position.y = 2.08;
-    const gEyeL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.04), new THREE.MeshBasicMaterial({ color: 0xff1e14 }));
-    gEyeL.position.set(-0.07, 1.72, 0.13);
-    const gEyeR = gEyeL.clone();
-    gEyeR.position.x = 0.07;
-    this.titleGhostGroup.add(gBody, gHat, gEyeL, gEyeR);
-    this.titleGhostGroup.position.set(0, 0, -9.2);
+    const ghostMat = new THREE.MeshBasicMaterial({
+      map: sprites.monsters.tall_shadow,
+      color: 0xffffff,
+      transparent: true,
+      alphaTest: 0.45,
+      side: THREE.DoubleSide,
+      fog: true,
+    });
+    const ghostMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.82, 2.42), ghostMat);
+    ghostMesh.position.y = 1.18;
+    this.titleGhostGroup.add(ghostMesh);
+    this.titleGhostGroup.position.set(0, 0, -4.9);
     this.corridorGroup.add(this.titleGhostGroup);
 
     // ---- 1F DAWN LOBBY ----
@@ -851,8 +854,8 @@ export class ElevatorScene {
   public resize(w: number, h: number): void {
     const aspect = w / h;
     const isPortrait = aspect < 0.78;
-    const rw = isPortrait ? 384 : 640;
-    const rh = isPortrait ? 682 : Math.max(360, Math.round(640 / aspect));
+    const rw = isPortrait ? 288 : 480;
+    const rh = isPortrait ? 512 : Math.max(270, Math.round(480 / aspect));
     this.camera.aspect = aspect;
     this.camera.fov = isPortrait ? 68 : 56;
     this.camera.updateProjectionMatrix();

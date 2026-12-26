@@ -148,11 +148,11 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
   const makeMimic = (mv: MimicVariant): ActiveEntitySpec => {
     const disguiseMap: Record<MimicVariant, HumanVariant> = {
       spiral_face: 'salaryman',
-      neck_snap: 'office_lady',
+      neck_snap: 'nurse',
       wide_grin: 'courier',
       hollow_eyes: 'guard',
       long_arms: 'hoodie',
-      false_runner: 'jogger',
+      false_runner: 'office_lady',
       kuchisake: 'office_lady',
       skinned_face: 'doctor',
       centipede_mouth: 'student',
