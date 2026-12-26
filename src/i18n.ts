@@ -102,8 +102,13 @@ const BASE_ZH_HANT_ENTITIES: Record<EntityVariant, EntityMeta> = {
   jogger: { name: '逃命住戶', desc: '白色運動外套、滿臉驚恐從樓梯逃出的男子。' },
   doctor: { name: '值班醫師', desc: '潔白無血漬醫師袍、配戴聽診器的真實醫生。' },
   raincoat: { name: '黃雨衣女孩', desc: '亮黃色防雨外套的年輕住戶，衣擺滴著雨水。' },
+  chef: { name: '夜班主廚', desc: '潔白雙排扣廚師服與高帽，兩手空空的普通餐廳廚師。' },
+  mother: { name: '抱嬰母親', desc: '穿著橄欖灰大衣、輕抱熟睡嬰兒的焦急母親。' },
+  priest: { name: '驅魔神父', desc: '佩戴銀十字架與白領黑袍、手捧舊聖經的沉穩神父。' },
+  firefighter: { name: '值勤消防員', desc: '反光黃條防火衣、腋下夾著頭盔的救難人員。' },
+  bride: { name: '紅旗袍新娘', desc: '未蒙蓋頭、神情溫柔的年輕女子，雙手乾淨無血。' },
 
-  // 12 Gore / Cross-Cultural Mimics
+  // 17 Gore / Deceptive Actor Mimics
   spiral_face: { name: '血渦畫皮', desc: '皮肉撕裂捲成深不見底的旋轉血渦，內裡擠滿了充血轉動的瞳孔。' },
   neck_snap: { name: '吊頸鬼婦', desc: '頸部浮現紫黑深陷勒痕，骨裂歪折 98 度，一隻眼暴凸流血、一隻眼化作黑洞。' },
   wide_grin: { name: '笑口紙紮', desc: '龜裂死白的喪葬紙人面具，臉頰滲著血紅圓腮，黑嘴裂開露出兩排尖針碎牙。' },
@@ -116,8 +121,13 @@ const BASE_ZH_HANT_ENTITIES: Record<EntityVariant, EntityMeta> = {
   melted_wax: { name: '融肉畸臉', desc: '五官像融化的帶血蠟燭般不對稱塌陷垂落，左眼連同眼皮拖掛在臉頰邊。' },
   spider_head: { name: '背顱裂頭', desc: '走近燈下頭顱硬生生 180 度反轉，後腦勺裂開第二張淌血狂笑的慘白臉孔！' },
   surgical_staple: { name: '縫合屍皮', desc: '由多具屍塊拼接而成、釘滿閃亮鐵訂書釘的潰爛假臉，縫線正滲出暗紅腐血。' },
+  bride_veil: { name: '冥婚畫皮', desc: '極擅偽裝的紅嫁衣偽人，幾乎走到門前才掀出空洞血淚眼與撕裂獠牙！' },
+  fake_elderly: { name: '折背偽叟', desc: '拄枴慢行的虛弱老人——直到門前最後兩米才折斷胸腔露出腐爛肋骨狂撲！' },
+  swaddled_thing: { name: '襁褓肉瘤', desc: '看似焦急護子的母親，接近後襁褓裂開露出四眼嚙肉嬰頭與裂嘴狂笑！' },
+  smiling_butcher: { name: '開膛廚鬼', desc: '低頭走近的安靜廚師，現形瞬間肚皮爆開拖出腸臟、揮舞生鏽砍肉刀！' },
+  corrupted_priest: { name: '逆十字偽父', desc: '胸前浮現滲血倒十字架、空眼窩流淌黑紅血淚的假神父。' },
 
-  // 12 Pure Nightmare Monsters
+  // 16 Pure Nightmare Monsters
   tall_shadow: { name: '長身黑無常', desc: '高頂天花板、「一見生財」高帽配拖至胸口猩紅長舌與漆黑利爪的索命高影。' },
   ceiling_drop: { name: '倒懸血屍', desc: '盤踞天花板檢修口，重重砸落地面後關節反折、滿嘴黑血狂爬撲門。' },
   door_breach: { name: '404 破門屠夫', desc: '撞碎貼滿符咒與血痕的 404 號木門，頂著鮮血淋漓的巨口肉軀撲殺。' },
@@ -130,6 +140,10 @@ const BASE_ZH_HANT_ENTITIES: Record<EntityVariant, EntityMeta> = {
   pyramid_cage: { name: '鐵籠刑徒', desc: '頭套生鏽滴血鐵籠的無聲劊子手，籠縫中窺出十幾隻發紅的眼珠。' },
   mannequin_head: { name: '裂瓷假人', desc: '百貨公司遺棄的龜裂慘白假人，臉上按滿血手印、空眼窩閃爍紅光抽搐逼近。' },
   tv_static: { name: '訊號畸靈', desc: '類比恐怖鬼影，頭部是碎裂閃爍雜訊的舊 CRT 螢幕，螢幕裡的人臉正尖叫滲血。' },
+  door_peeker: { name: '門縫死眼', desc: '0 幀貼門！電梯門剛開一條縫，慘白裂皮鬼臉與黑甲血爪就已經死死扒住門框！' },
+  plague_butcher: { name: '鳥嘴屠醫', desc: '縫滿屍皮的鳥喙面罩下亮著紅點，拖曳鋸齒骨鋸與生鏽鐵鉤逼近。' },
+  bell_wraith: { name: '引魂屍鈴', desc: '纏滿濕爛屍布與青銅喪鈴的浮游腐屍，歪頭盯視門內活人。' },
+  skin_crawler: { name: '剝皮爬屍', desc: '全身脫皮、胸骨外露的血肉爬行怪物，貼地低速扭曲逼近後猛衝。' },
 };
 
 const BASE_EN_ENTITIES: Record<EntityVariant, EntityMeta> = {
@@ -145,6 +159,11 @@ const BASE_EN_ENTITIES: Record<EntityVariant, EntityMeta> = {
   jogger: { name: 'Stair Runner', desc: 'Breathless resident in a white track jacket fleeing the stairs.' },
   doctor: { name: 'On-Call Doctor', desc: 'Real physician in a spotless white lab coat with a stethoscope.' },
   raincoat: { name: 'Yellow Raincoat', desc: 'Young woman in a vivid yellow raincoat dripping hallway rainwater.' },
+  chef: { name: 'Night Chef', desc: 'Clean white double-breasted chef coat and toque, empty-handed.' },
+  mother: { name: 'Young Mother', desc: 'Anxious mother in an olive coat cradling a peacefully sleeping infant.' },
+  priest: { name: 'Parish Priest', desc: 'Composed priest wearing a clerical collar and carrying a worn bible.' },
+  firefighter: { name: 'Firefighter', desc: 'Rescue worker in reflective bunker gear holding a helmet.' },
+  bride: { name: 'Red Qipao Bride', desc: 'Calm young woman in a spotless red dress with clean hands and no veil.' },
 
   spiral_face: { name: 'Blood Vortex', desc: 'Torn skin swirls into a crimson vortex packed with rotating staring eyes.' },
   neck_snap: { name: 'Hanged Woman', desc: 'Black rope ligature marks the throat as the neck snaps 98° sideways.' },
@@ -158,6 +177,11 @@ const BASE_EN_ENTITIES: Record<EntityVariant, EntityMeta> = {
   melted_wax: { name: 'Melted Flesh', desc: 'Features sag downward like melting bloody wax with one drooping eye.' },
   spider_head: { name: 'Inverted Skull', desc: 'Head snaps 180° backwards revealing a second screaming bloody face.' },
   surgical_staple: { name: 'Stapled Skin', desc: 'Mismatched rotting flesh stapled crookedly across the face, leaking blood.' },
+  bride_veil: { name: 'Ghost Bride Mimic', desc: 'Master actor in crimson silk—waits until the threshold to unhinge its maw.' },
+  fake_elderly: { name: 'Broken Elder', desc: 'Shuffles calmly with a cane, then snaps its ribcage open meters from the door.' },
+  swaddled_thing: { name: 'Swaddled Horror', desc: 'Holds a blanket until a four-eyed biting tumor tears out of the bundle.' },
+  smiling_butcher: { name: 'Gutted Chef', desc: 'Looks like a tired chef until spilling intestines and swinging a cleaver.' },
+  corrupted_priest: { name: 'Inverted Priest', desc: 'Bloody inverted cross blazes across its chest as black tears pour out.' },
 
   tall_shadow: { name: 'Heiwuchang', desc: 'Towering black-robed reaper wearing a tall hat with a crimson tongue.' },
   ceiling_drop: { name: 'Ceiling Corpse', desc: 'Drops from the ceiling hatch and skitters forward on reversed joints.' },
@@ -171,6 +195,10 @@ const BASE_EN_ENTITIES: Record<EntityVariant, EntityMeta> = {
   pyramid_cage: { name: 'Cage Warden', desc: 'Rusted bleeding iron-cage helmet hiding dozens of glaring red eyes.' },
   mannequin_head: { name: 'Cracked Mannequin', desc: 'Ivory store mannequin smeared with bloody handprints, jerking closer.' },
   tv_static: { name: 'Static Wraith', desc: 'Analog horror silhouette with a cracked CRT head screaming blood.' },
+  door_peeker: { name: 'Gap Face', desc: 'Zero-frame ambush! Gripping the steel door edges on the instant it cracks open.' },
+  plague_butcher: { name: 'Plague Butcher', desc: 'Leather beak mask hiding red lenses, dragging a bone saw and meat hooks.' },
+  bell_wraith: { name: 'Bell Wraith', desc: 'Burial-shrouded corpse ringed with rusted bronze funeral bells.' },
+  skin_crawler: { name: 'Flayed Crawler', desc: 'Raw skinned crawler lunging low from the flickering shadows.' },
 };
 
 const BASE_ZH_HANS_ENTITIES: Record<EntityVariant, EntityMeta> = Object.fromEntries(
@@ -188,6 +216,11 @@ BASE_ZH_HANS_ENTITIES.guard = { name: '大楼保安', desc: '亮蓝衬衫制服�
 BASE_ZH_HANS_ENTITIES.worker = { name: '维修技师', desc: '蓝黄工作服与红工具箱的工程师。' };
 BASE_ZH_HANS_ENTITIES.doctor = { name: '值班医师', desc: '洁白无血渍白大褂、戴听诊器的医生。' };
 BASE_ZH_HANS_ENTITIES.raincoat = { name: '黄雨衣女孩', desc: '亮黄色雨衣滴着雨水的年轻住户。' };
+BASE_ZH_HANS_ENTITIES.chef = { name: '夜班主厨', desc: '洁白双排扣厨师服与高帽的普通餐厅厨师。' };
+BASE_ZH_HANS_ENTITIES.mother = { name: '抱婴母亲', desc: '轻抱熟睡婴儿的焦急母亲。' };
+BASE_ZH_HANS_ENTITIES.priest = { name: '驱魔神父', desc: '手捧旧圣经、佩戴银十字架的沉稳神父。' };
+BASE_ZH_HANS_ENTITIES.firefighter = { name: '值勤消防员', desc: '穿着反光防火衣、夹着头盔的救援人员。' };
+BASE_ZH_HANS_ENTITIES.bride = { name: '红旗袍新娘', desc: '未蒙盖头、双手干净无血的年轻女子。' };
 BASE_ZH_HANS_ENTITIES.kuchisake = { name: '裂口剪刀女', desc: '口罩滑落后露出撕至耳根的生肉裂颊与尖牙。' };
 BASE_ZH_HANS_ENTITIES.skinned_face = { name: '剥皮生肉面', desc: '整张脸皮掀开露出湿滑鲜红肌肉纤维与无眼皮白眼！' };
 BASE_ZH_HANS_ENTITIES.centipede_mouth = { name: '多颚虫口', desc: '下巴纵向撕裂露出三层咬合血齿与漆黑喉管复眼！' };
@@ -198,6 +231,15 @@ BASE_ZH_HANS_ENTITIES.meat_surgeon = { name: '断臂血医', desc: '浸透鲜血
 BASE_ZH_HANS_ENTITIES.pyramid_cage = { name: '铁笼刑徒', desc: '锈蚀滴血铁笼头盔中窥出十几只红眼。' };
 BASE_ZH_HANS_ENTITIES.mannequin_head = { name: '裂瓷假人', desc: '满是血手印的惨白商店假人抽搐逼近。' };
 BASE_ZH_HANS_ENTITIES.tv_static = { name: '信号畸灵', desc: '头戴碎裂渗血旧CRT电视的模拟恐怖鬼影。' };
+BASE_ZH_HANS_ENTITIES.door_peeker = { name: '门缝死眼', desc: '0帧贴门！门刚打开一条缝就死死扒住门框！' };
+BASE_ZH_HANS_ENTITIES.plague_butcher = { name: '鸟嘴屠医', desc: '缝合鸟喙面罩下闪红光，拖着骨锯与铁钩。' };
+BASE_ZH_HANS_ENTITIES.bell_wraith = { name: '引魂尸铃', desc: '缠满尸布与青铜丧铃的浮游腐尸。' };
+BASE_ZH_HANS_ENTITIES.skin_crawler = { name: '剥皮爬尸', desc: '全身脱皮贴地高速爬行的血肉怪物。' };
+BASE_ZH_HANS_ENTITIES.bride_veil = { name: '冥婚画皮', desc: '极擅伪装的红嫁衣伪人，近门前才显出獠牙！' };
+BASE_ZH_HANS_ENTITIES.fake_elderly = { name: '折背伪叟', desc: '装成虚弱老人慢行，门前最后两米露出腐骨狂扑！' };
+BASE_ZH_HANS_ENTITIES.swaddled_thing = { name: '襁褓肉瘤', desc: '怀抱裂出四眼血婴头颅的伪装母亲！' };
+BASE_ZH_HANS_ENTITIES.smiling_butcher = { name: '开膛厨鬼', desc: '现形瞬间腹部爆裂拖出肠脏、挥砍肉刀！' };
+BASE_ZH_HANS_ENTITIES.corrupted_priest = { name: '逆十字伪父', desc: '胸前浮现血色倒十字架的假神父！' };
 
 export const TRANSLATIONS: Record<Lang, TranslationPack> = {
   'zh-Hant': {
@@ -212,7 +254,7 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     btnEnter: '踏入電梯',
     btnHowTo: '規則',
     btnCodex: '圖鑑',
-    btnCloseDoor: '關門',
+    btnCloseDoor: '關閉',
     btnClosedState: '閉鎖',
     btnOpeningWait: '開門中',
     btnMovingState: '下降中',
@@ -234,21 +276,21 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     howToTabs: { human: '活人', mimic: '血腥偽人', monster: '怪物', chase: '追殺' },
     howToRules: {
       humanTitle: '確認正常五官與氣色，等跨過黃線再關門',
-      humanBody: '這棟樓的活人都穿著清晰可辨的日常服飾。等左下角「活人」數字跳升後再按「關門」或空白鍵。行動較慢的阿嬤請多留幾秒。',
-      mimicTitle: '12 種血腥偽人，現形立刻封門',
-      mimicBody: '偽人遠看與活人一模一樣，走近燈光下臉皮會撕裂剝皮、剪至耳根、縱向裂開多顎、融肉垂眼、頭顱 180° 反轉或縫滿鐵訂書釘！一看異狀馬上關門！',
-      monsterTitle: '12 種異常怪物，絕不可越過門檻',
-      monsterBody: '空走廊先聽 2 秒：天花板可能砸落倒懸屍、右側 404 門會破出屠夫；但左側 2 號門後也許躲著第 15 位活人！',
+      humanBody: '這棟樓沒有空樓層，每層都有活人或詭異事件，甚至有混入活人隊伍裡的偽裝者。等左下角「活人」數字跳升後再按右側電梯「關閉」鍵（微黃燈亮起時可用）或空白鍵。',
+      mimicTitle: '17 種血腥偽人與會演戲的偽裝者',
+      mimicBody: '部分偽人會裝成老人、抱嬰母親、主廚或紅衣新娘一路平靜走到門前最後兩米才撕裂現形，甚至有冷光詭聲的假 2 號門！看到異狀立刻關門！',
+      monsterTitle: '16 種異常怪物與 0 幀貼門突襲',
+      monsterBody: '有時門才剛開一條縫，慘白裂皮鬼臉就已經扒在門框上！另外也要提防突然斷電後瞬移逼近、天花板砸落與 404 門破出屠夫。',
       chaseTitle: '先看清逃命領跑者是不是偽裝誘餌',
-      chaseBody: '追逐戰有時會有 2 位活人接連衝進來，等全數入梯再趁怪物撲到前關門。每局必有 1 次「偽裝誘餌」：領跑者自己就是血腥偽人！',
-      extraTip: '重要規則：電梯門必須 100% 完全滑開，「關門」鍵才會解鎖。提早連打只會發出空響。',
+      chaseBody: '多人同層混戰時，等所有真活人跨線入梯後，搶在偽裝者或追殺怪物撲門前火速按下微黃光關門鍵。',
+      extraTip: '重要規則：電梯門 100% 滑開後，右側真實電梯「關閉」鍵才會亮起微黃光解鎖。',
     },
     gotIt: '知道了',
     codexTitle: '異常檔案圖鑑',
     codexProgress: '已登錄',
-    codexTabHuman: '活人 (12)',
-    codexTabMimic: '血腥偽人 (12)',
-    codexTabMonster: '異常怪物 (12)',
+    codexTabHuman: '活人 (17)',
+    codexTabMimic: '血腥偽人 (17)',
+    codexTabMonster: '異常怪物 (16)',
     codexLocked: '尚未目擊',
     moodTitle: '今日管理員心情',
     moodScoreLabel: '心情契合',
@@ -284,7 +326,7 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     toastMoodBonus: '符合心情 +1',
     toastMoodReject: '拒載奔跑者 +1',
     toastDoorLocked: '門尚未完全開啟',
-    endingPerfectTitle: '十五人全員生還',
+    endingPerfectTitle: '全員生還',
     endingPerfectSub: '一個不少，清晨陽光穿透了血腥味濃重的大廳。',
     endingEscapedTitle: '成功逃脫',
     endingEscapedSub: '電梯抵達 1 樓，但你不敢確定身後還有沒有血腳印。',
@@ -319,7 +361,7 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     btnEnter: '踏入电梯',
     btnHowTo: '规则',
     btnCodex: '图鉴',
-    btnCloseDoor: '关门',
+    btnCloseDoor: '关闭',
     btnClosedState: '闭锁',
     btnOpeningWait: '开门中',
     btnMovingState: '下降中',
@@ -353,9 +395,9 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     gotIt: '知道了',
     codexTitle: '异常档案图鉴',
     codexProgress: '已登录',
-    codexTabHuman: '活人 (12)',
-    codexTabMimic: '血腥伪人 (12)',
-    codexTabMonster: '异常怪物 (12)',
+    codexTabHuman: '活人 (17)',
+    codexTabMimic: '血腥伪人 (17)',
+    codexTabMonster: '异常怪物 (16)',
     codexLocked: '尚未目击',
     moodTitle: '今日管理员心情',
     moodScoreLabel: '心情契合',
@@ -371,7 +413,7 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     toastMoodBonus: '符合心情 +1',
     toastMoodReject: '拒载奔跑者 +1',
     toastDoorLocked: '门尚未完全开启',
-    endingPerfectTitle: '十五人全员生还',
+    endingPerfectTitle: '全员生还',
     endingPerfectSub: '一个不少，清晨阳光穿透了血腥味的大厅。',
     endingEscapedTitle: '成功逃脱',
     endingEscapedSub: '电梯抵达 1 楼，但你不敢确定身后有没有血脚印。',
@@ -440,9 +482,9 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     gotIt: 'Got It',
     codexTitle: 'Encounter Archive',
     codexProgress: 'Logged',
-    codexTabHuman: 'Humans (12)',
-    codexTabMimic: 'Mimics (12)',
-    codexTabMonster: 'Monsters (12)',
+    codexTabHuman: 'Humans (17)',
+    codexTabMimic: 'Mimics (17)',
+    codexTabMonster: 'Monsters (16)',
     codexLocked: 'Unseen',
     moodTitle: "Operator's Mood",
     moodScoreLabel: 'Mood Fit',
@@ -458,7 +500,7 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     toastMoodBonus: 'Mood match +1',
     toastMoodReject: 'Runner denied +1',
     toastDoorLocked: 'Wait for full open',
-    endingPerfectTitle: 'All 15 Survived',
+    endingPerfectTitle: 'All Survived',
     endingPerfectSub: 'Not one left behind as dawn broke through the blood-stained lobby.',
     endingEscapedTitle: 'You Escaped',
     endingEscapedSub: '1F reached—yet you swear wet footsteps linger behind the steel door.',
@@ -527,9 +569,9 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     gotIt: '了解',
     codexTitle: '異常アーカイブ',
     codexProgress: '記録済',
-    codexTabHuman: '人間 (12)',
-    codexTabMimic: '偽物 (12)',
-    codexTabMonster: '怪異 (12)',
+    codexTabHuman: '人間 (17)',
+    codexTabMimic: '偽物 (17)',
+    codexTabMonster: '怪異 (16)',
     codexLocked: '未遭遇',
     moodTitle: '本日の気分ルール',
     moodScoreLabel: '気分一致',
@@ -545,7 +587,7 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     toastMoodBonus: '気分一致 +1',
     toastMoodReject: '疾走拒否 +1',
     toastDoorLocked: '全開後に作動',
-    endingPerfectTitle: '15 人全員生還',
+    endingPerfectTitle: '全員生還',
     endingPerfectSub: '一人も欠けず朝の光がロビーに差し込んだ。',
     endingEscapedTitle: '脱出成功',
     endingEscapedSub: '1F 到着。しかし背後には血の足跡が残っている気がする。',
@@ -573,15 +615,18 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
 export const HUMAN_IDS: EntityVariant[] = [
   'salaryman', 'office_lady', 'elderly', 'student', 'courier', 'nurse',
   'hoodie', 'guard', 'worker', 'jogger', 'doctor', 'raincoat',
+  'chef', 'mother', 'priest', 'firefighter', 'bride',
 ];
 
 export const MIMIC_IDS: EntityVariant[] = [
   'spiral_face', 'neck_snap', 'wide_grin', 'hollow_eyes', 'long_arms', 'false_runner',
   'kuchisake', 'skinned_face', 'centipede_mouth', 'melted_wax', 'spider_head', 'surgical_staple',
+  'bride_veil', 'fake_elderly', 'swaddled_thing', 'smiling_butcher', 'corrupted_priest',
 ];
 
 export const MONSTER_IDS: EntityVariant[] = [
   'tall_shadow', 'ceiling_drop', 'door_breach', 'quad_sprint',
   'red_floater', 'split_twitch', 'giant_eye', 'chaser_brute',
   'meat_surgeon', 'pyramid_cage', 'mannequin_head', 'tv_static',
+  'door_peeker', 'plague_butcher', 'bell_wraith', 'skin_crawler',
 ];

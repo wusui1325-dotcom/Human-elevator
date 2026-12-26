@@ -19,7 +19,7 @@ export class ElevatorAudio {
     if (!AC) return;
     this.ctx = new AC();
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = this.muted ? 0 : 0.78;
+    this.masterGain.gain.value = this.muted ? 0 : 0.82;
     this.masterGain.connect(this.ctx.destination);
 
     const sr = this.ctx.sampleRate;
@@ -32,18 +32,18 @@ export class ElevatorAudio {
 
     // Haunting sub-bass funeral drone + fluorescent electrical buzz
     this.humGain = this.ctx.createGain();
-    this.humGain.gain.value = 0.05;
+    this.humGain.gain.value = 0.055;
     this.humGain.connect(this.masterGain);
 
-    [46, 55.2, 110.8].forEach((freq, idx) => {
+    [44, 52.8, 108.4].forEach((freq, idx) => {
       const osc = this.ctx!.createOscillator();
       osc.type = idx === 2 ? 'sawtooth' : 'sine';
       osc.frequency.value = freq;
       const lp = this.ctx!.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = idx === 2 ? 170 : 120;
+      lp.frequency.value = idx === 2 ? 165 : 115;
       const g = this.ctx!.createGain();
-      g.gain.value = idx === 2 ? 0.25 : 0.65;
+      g.gain.value = idx === 2 ? 0.24 : 0.68;
       osc.connect(lp);
       lp.connect(g);
       g.connect(this.humGain!);
@@ -58,7 +58,7 @@ export class ElevatorAudio {
     noiseSrc.loop = true;
     const rFilter = this.ctx.createBiquadFilter();
     rFilter.type = 'bandpass';
-    rFilter.frequency.value = 88;
+    rFilter.frequency.value = 84;
     rFilter.Q.value = 0.9;
     noiseSrc.connect(rFilter);
     rFilter.connect(this.rumbleGain);
@@ -71,19 +71,19 @@ export class ElevatorAudio {
   setMuted(m: boolean): void {
     this.muted = m;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(m ? 0 : 0.78, this.ctx.currentTime, 0.03);
+      this.masterGain.gain.setTargetAtTime(m ? 0 : 0.82, this.ctx.currentTime, 0.03);
     }
   }
 
   setZoneAmbience(zone: 0 | 1 | 2 | 3): void {
     if (!this.humGain || !this.ctx) return;
-    const level = [0.045, 0.068, 0.09, 0.115][zone];
+    const level = [0.052, 0.078, 0.105, 0.135][zone];
     this.humGain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.4);
   }
 
   setMoving(moving: boolean): void {
     if (!this.rumbleGain || !this.ctx) return;
-    this.rumbleGain.gain.setTargetAtTime(moving ? 0.34 : 0.0, this.ctx.currentTime, moving ? 0.16 : 0.2);
+    this.rumbleGain.gain.setTargetAtTime(moving ? 0.36 : 0.0, this.ctx.currentTime, moving ? 0.16 : 0.2);
   }
 
   playFloorTick(): void {
@@ -92,8 +92,8 @@ export class ElevatorAudio {
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'square';
-    osc.frequency.setValueAtTime(110, now);
-    osc.frequency.exponentialRampToValueAtTime(48, now + 0.05);
+    osc.frequency.setValueAtTime(104, now);
+    osc.frequency.exponentialRampToValueAtTime(44, now + 0.05);
     g.gain.setValueAtTime(0.05, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
     osc.connect(g);
@@ -124,15 +124,14 @@ export class ElevatorAudio {
       return;
     }
 
-    // Dissonant bronze bell harmonics
-    [293.66, 444.5, 622.25].forEach((freq, i) => {
+    [277.18, 415.3, 587.33].forEach((freq, i) => {
       const osc = this.ctx!.createOscillator();
       const g = this.ctx!.createGain();
       osc.type = i === 0 ? 'sine' : 'triangle';
       osc.frequency.setValueAtTime(freq, now);
-      osc.frequency.exponentialRampToValueAtTime(freq * 0.985, now + 1.5);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.982, now + 1.5);
       g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(i === 0 ? 0.16 : 0.055, now + 0.012);
+      g.gain.linearRampToValueAtTime(i === 0 ? 0.14 : 0.048, now + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0007, now + 1.6);
       osc.connect(g);
       g.connect(this.masterGain!);
@@ -141,7 +140,6 @@ export class ElevatorAudio {
     });
   }
 
-  /** Rusted iron grating elevator door clatter & hydraulic slam */
   playDoorSlide(opening: boolean): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
@@ -150,8 +148,8 @@ export class ElevatorAudio {
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
     filter.Q.value = 4.6;
-    filter.frequency.setValueAtTime(opening ? 240 : 410, now);
-    filter.frequency.exponentialRampToValueAtTime(opening ? 640 : 140, now + 0.65);
+    filter.frequency.setValueAtTime(opening ? 230 : 410, now);
+    filter.frequency.exponentialRampToValueAtTime(opening ? 620 : 135, now + 0.65);
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
@@ -171,7 +169,7 @@ export class ElevatorAudio {
       const tg = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(84, t);
-      osc.frequency.exponentialRampToValueAtTime(26, t + 0.24);
+      osc.frequency.exponentialRampToValueAtTime(24, t + 0.24);
       tg.gain.setValueAtTime(0.38, t);
       tg.gain.exponentialRampToValueAtTime(0.001, t + 0.26);
       osc.connect(tg);
@@ -181,21 +179,21 @@ export class ElevatorAudio {
     }
   }
 
-  /** Wooden clapper (打更梆子) when doors unlock at 100% open */
+  /** Mechanical relay tick when real elevator close button lights pale amber */
   playLatchUnlock(): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(760, now);
-    osc.frequency.exponentialRampToValueAtTime(320, now + 0.045);
-    g.gain.setValueAtTime(0.14, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(210, now + 0.038);
+    g.gain.setValueAtTime(0.11, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
     osc.connect(g);
     g.connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.065);
+    osc.stop(now + 0.06);
   }
 
   playButtonClick(locked: boolean): void {
@@ -204,26 +202,26 @@ export class ElevatorAudio {
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = locked ? 'sawtooth' : 'square';
-    osc.frequency.setValueAtTime(locked ? 130 : 420, now);
-    osc.frequency.exponentialRampToValueAtTime(locked ? 82 : 190, now + 0.06);
-    g.gain.setValueAtTime(locked ? 0.11 : 0.14, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.frequency.setValueAtTime(locked ? 118 : 340, now);
+    osc.frequency.exponentialRampToValueAtTime(locked ? 76 : 160, now + 0.05);
+    g.gain.setValueAtTime(locked ? 0.1 : 0.13, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
     osc.connect(g);
     g.connect(this.masterGain);
     osc.start(now);
-    osc.stop(now + 0.09);
+    osc.stop(now + 0.08);
   }
 
   playFootstep(distanceRatio: number, heavy = false, pan = 0): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
-    const vol = Math.max(0.02, Math.min(0.36, (1 - distanceRatio * 0.72) * (heavy ? 0.42 : 0.19)));
+    const vol = Math.max(0.02, Math.min(0.36, (1 - distanceRatio * 0.72) * (heavy ? 0.44 : 0.19)));
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = heavy ? 'lowpass' : 'bandpass';
-    filter.frequency.value = heavy ? 140 + Math.random() * 40 : 480 + Math.random() * 200;
+    filter.frequency.value = heavy ? 130 + Math.random() * 40 : 480 + Math.random() * 200;
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(vol, now);
@@ -246,21 +244,21 @@ export class ElevatorAudio {
   playSavedConfirm(): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
-    [523.25, 659.25].forEach((f, idx) => {
+    [493.88, 659.25].forEach((f, idx) => {
       const osc = this.ctx!.createOscillator();
       const g = this.ctx!.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(f, now + idx * 0.07);
-      g.gain.setValueAtTime(0.08, now + idx * 0.07);
-      g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.25);
+      osc.frequency.setValueAtTime(f, now + idx * 0.06);
+      g.gain.setValueAtTime(0.06, now + idx * 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.22);
       osc.connect(g);
       g.connect(this.masterGain!);
-      osc.start(now + idx * 0.07);
-      osc.stop(now + idx * 0.07 + 0.28);
+      osc.start(now + idx * 0.06);
+      osc.stop(now + idx * 0.06 + 0.25);
     });
   }
 
-  /** Soft wooden creak for hidden Door L2 survivor */
+  /** Soft wooden creak for genuine safe Door L2 survivor */
   playDoorL2Click(): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
@@ -282,13 +280,108 @@ export class ElevatorAudio {
     osc.stop(now + 0.42);
   }
 
+  /** Slightly discordant cold hinge scrape for cursed Door L2 mimic */
+  playCursedDoorL2Creak(): void {
+    if (!this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    [138, 146].forEach((f, i) => {
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      const bp = this.ctx!.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 6.5;
+      bp.frequency.setValueAtTime(i === 0 ? 310 : 620, now);
+      bp.frequency.exponentialRampToValueAtTime(140, now + 0.55);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.linearRampToValueAtTime(f * 0.72, now + 0.55);
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.075, now + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain!);
+      osc.start(now);
+      osc.stop(now + 0.62);
+    });
+  }
+
+  /** Electrical relay clack + sudden fluorescent blackout hum cut */
+  playBlackoutSnap(on: boolean): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(on ? 1400 : 180, now);
+    osc.frequency.exponentialRampToValueAtTime(on ? 420 : 52, now + 0.06);
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.09);
+
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = on ? 1900 : 420;
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.12, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.14);
+  }
+
+  /**
+   * 0-frame startup terror: instant dead-room sub-bass gut punch + muffled wet gasp straight in the ear
+   */
+  playFrameZeroSting(): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const scale = this.reduceScare ? 0.48 : 1.0;
+
+    // Brutal sub-bass impact shockwave
+    const sub = this.ctx.createOscillator();
+    const sg = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(118, now);
+    sub.frequency.exponentialRampToValueAtTime(22, now + 0.42);
+    sg.gain.setValueAtTime(0.62 * scale, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    sub.connect(sg);
+    sg.connect(this.masterGain);
+    sub.start(now);
+    sub.stop(now + 0.5);
+
+    // Tight metallic scrape / breathing gasp
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 3.2;
+    bp.frequency.setValueAtTime(480, now);
+    bp.frequency.exponentialRampToValueAtTime(1650, now + 0.24);
+    const ng = this.ctx.createGain();
+    ng.gain.setValueAtTime(0.32 * scale, now);
+    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+    src.connect(bp);
+    bp.connect(ng);
+    ng.connect(this.masterGain);
+    src.start(now);
+    src.stop(now + 0.36);
+  }
+
   /** Bamboo clapper + brutal door crash / ceiling splat */
   playAmbushSlam(): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const scale = this.reduceScare ? 0.52 : 1.0;
 
-    // Sharp wooden crack
     const clack = this.ctx.createOscillator();
     const cg = this.ctx.createGain();
     clack.type = 'square';
@@ -301,7 +394,6 @@ export class ElevatorAudio {
     clack.start(now);
     clack.stop(now + 0.08);
 
-    // Deep sub-bass impact
     const osc = this.ctx.createOscillator();
     const og = this.ctx.createGain();
     osc.type = 'sine';
@@ -329,50 +421,110 @@ export class ElevatorAudio {
     src.stop(now + 0.36);
   }
 
-  /** Eerie bowed Erhu glissando screech (二胡哭腔) + bone crack when mimic reveals */
+  /**
+   * Subtle, deeply unsettling, non-telegraphing mimic transformation soundscape:
+   * - NO obvious screech chime or melodic alarm bell!
+   * - Layer 1: faint staggered wet cartilage/bone micro-cracks
+   * - Layer 2: low detuned sub-throat rattle slowly breathing in underneath ambience
+   * - Layer 3: muffled reversed-envelope inhale cutting abruptly dead
+   * - Layer 4: barely perceptible fluorescent ballast pitch-sag / faint room pressure drop
+   */
   playMimicReveal(): void {
     if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
-    const scale = this.reduceScare ? 0.5 : 1.0;
+    const scale = this.reduceScare ? 0.55 : 1.0;
 
-    // Bowed erhu-style sliding whine
-    [520, 548].forEach((baseFreq) => {
-      const osc = this.ctx!.createOscillator();
+    // Layer 1: two quiet organic wet bone/joint snaps (NOT a bright metallic cue)
+    [0, 0.068, 0.145].forEach((offset, idx) => {
+      const t = now + offset;
+      const src = this.ctx!.createBufferSource();
+      src.buffer = this.noiseBuffer!;
       const bp = this.ctx!.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.value = 1400;
-      bp.Q.value = 3.2;
+      bp.Q.value = 2.8 + idx;
+      bp.frequency.setValueAtTime(idx === 1 ? 620 : 390, t);
+      bp.frequency.exponentialRampToValueAtTime(160, t + 0.06);
       const g = this.ctx!.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(baseFreq * 1.18, now);
-      osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.72, now + 0.65);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.11 * scale, now + 0.04);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
-      osc.connect(bp);
+      g.gain.setValueAtTime((idx === 0 ? 0.11 : 0.085) * scale, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+      src.connect(bp);
       bp.connect(g);
       g.connect(this.masterGain!);
-      osc.start(now);
-      osc.stop(now + 0.76);
+      src.start(t);
+      src.stop(t + 0.085);
     });
 
-    // Dry bone/paper snap crackle
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.noiseBuffer;
-    const hp = this.ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 1800;
-    const ng = this.ctx.createGain();
-    ng.gain.setValueAtTime(0.22 * scale, now);
-    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-    src.connect(hp);
-    hp.connect(ng);
-    ng.connect(this.masterGain);
-    src.start(now);
-    src.stop(now + 0.12);
+    // Layer 2: low detuned guttural throat-rattle / chest vibration creeping in silently
+    const subLfo = this.ctx.createOscillator();
+    const lfoGain = this.ctx.createGain();
+    subLfo.frequency.value = 13.5 + Math.random() * 4.5;
+    lfoGain.gain.value = 0.042 * scale;
+    subLfo.connect(lfoGain);
+
+    [41.5, 45.2, 87.6].forEach((freq, i) => {
+      const osc = this.ctx!.createOscillator();
+      osc.type = i === 2 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.linearRampToValueAtTime(freq * (i === 1 ? 0.86 : 0.93), now + 1.15);
+
+      const lp = this.ctx!.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = i === 2 ? 150 : 95;
+
+      const g = this.ctx!.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime((i === 2 ? 0.055 : 0.09) * scale, now + 0.28);
+      g.gain.setValueAtTime((i === 2 ? 0.055 : 0.09) * scale, now + 0.62);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 1.25);
+
+      if (i === 1) lfoGain.connect(g.gain);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(this.masterGain!);
+      osc.start(now);
+      osc.stop(now + 1.3);
+    });
+    subLfo.start(now);
+    subLfo.stop(now + 1.3);
+
+    // Layer 3: muffled reversed-envelope breath inhale rising subtly then cutting DEAD
+    const breath = this.ctx.createBufferSource();
+    breath.buffer = this.noiseBuffer;
+    const bFilter = this.ctx.createBiquadFilter();
+    bFilter.type = 'bandpass';
+    bFilter.Q.value = 4.2;
+    bFilter.frequency.setValueAtTime(240, now + 0.05);
+    bFilter.frequency.exponentialRampToValueAtTime(680, now + 0.56);
+    const bg = this.ctx.createGain();
+    bg.gain.setValueAtTime(0.001, now + 0.05);
+    bg.gain.exponentialRampToValueAtTime(0.095 * scale, now + 0.54);
+    bg.gain.linearRampToValueAtTime(0.0005, now + 0.58); // abrupt eerie silence cut
+    breath.connect(bFilter);
+    bFilter.connect(bg);
+    bg.connect(this.masterGain);
+    breath.start(now + 0.05);
+    breath.stop(now + 0.62);
+
+    // Layer 4: subtle distant fluorescent pitch-sag (barely perceptible wrongness)
+    const sag = this.ctx.createOscillator();
+    sag.type = 'sawtooth';
+    sag.frequency.setValueAtTime(120, now);
+    sag.frequency.exponentialRampToValueAtTime(92, now + 0.9);
+    const slp = this.ctx.createBiquadFilter();
+    slp.type = 'lowpass';
+    slp.frequency.value = 220;
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime(0.022 * scale, now + 0.14);
+    sg.gain.exponentialRampToValueAtTime(0.0006, now + 0.95);
+    sag.connect(slp);
+    slp.connect(sg);
+    sg.connect(this.masterGain);
+    sag.start(now);
+    sag.stop(now + 1.0);
   }
 
-  /** Funeral cymbal / brass resonance on successful block */
+  /** Funeral cymbal / low brass resonance on successful block */
   playBlockedSafe(): void {
     if (!this.ctx || !this.masterGain) return;
     const now = this.ctx.currentTime;
@@ -382,7 +534,7 @@ export class ElevatorAudio {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(f, now);
       osc.frequency.exponentialRampToValueAtTime(f * 0.65, now + 0.42);
-      g.gain.setValueAtTime(0.13, now);
+      g.gain.setValueAtTime(0.11, now);
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
       osc.connect(g);
       g.connect(this.masterGain!);
@@ -401,7 +553,7 @@ export class ElevatorAudio {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(i === 0 ? 64 : 50, t);
       osc.frequency.exponentialRampToValueAtTime(28, t + 0.16);
-      g.gain.setValueAtTime(i === 0 ? 0.3 : 0.2, t);
+      g.gain.setValueAtTime(i === 0 ? 0.34 : 0.22, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
       osc.connect(g);
       g.connect(this.masterGain!);
@@ -410,24 +562,57 @@ export class ElevatorAudio {
     });
   }
 
-  playDoorBang(): void {
-    if (!this.ctx || !this.masterGain) return;
+  /** Heavy hollow steel elevator-door pounding & metallic shudder */
+  playDoorBang(hits = 2): void {
+    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const scale = this.reduceScare ? 0.52 : 1.0;
-    [0, 0.14].forEach((offset) => {
-      const t = now + offset;
-      const osc = this.ctx!.createOscillator();
-      const g = this.ctx!.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(115, t);
-      osc.frequency.exponentialRampToValueAtTime(22, t + 0.32);
-      g.gain.setValueAtTime(0.48 * scale, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
-      osc.connect(g);
-      g.connect(this.masterGain!);
-      osc.start(t);
-      osc.stop(t + 0.38);
-    });
+
+    for (let h = 0; h < hits; h++) {
+      const t = now + h * (0.16 + Math.random() * 0.08);
+      // Hollow steel cabinet boom
+      const boom = this.ctx.createOscillator();
+      const bg = this.ctx.createGain();
+      boom.type = 'sine';
+      boom.frequency.setValueAtTime(118 + Math.random() * 20, t);
+      boom.frequency.exponentialRampToValueAtTime(21, t + 0.36);
+      bg.gain.setValueAtTime(0.56 * scale, t);
+      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      boom.connect(bg);
+      bg.connect(this.masterGain);
+      boom.start(t);
+      boom.stop(t + 0.42);
+
+      // Metallic panel ring / rattle
+      const ring = this.ctx.createOscillator();
+      const rg = this.ctx.createGain();
+      ring.type = 'triangle';
+      ring.frequency.setValueAtTime(235 + h * 18, t);
+      ring.frequency.exponentialRampToValueAtTime(140, t + 0.18);
+      rg.gain.setValueAtTime(0.14 * scale, t);
+      rg.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      ring.connect(rg);
+      rg.connect(this.masterGain);
+      ring.start(t);
+      ring.stop(t + 0.22);
+
+      // Sheet-metal scrape burst
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 3.6;
+      bp.frequency.setValueAtTime(720, t);
+      bp.frequency.exponentialRampToValueAtTime(260, t + 0.22);
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.32 * scale, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.masterGain);
+      src.start(t);
+      src.stop(t + 0.28);
+    }
   }
 
   /** Dissonant nightmare Suona (嗩吶) horn screech + VHS static roar on breach! */
@@ -436,7 +621,6 @@ export class ElevatorAudio {
     const now = this.ctx.currentTime;
     const scale = this.reduceScare ? 0.42 : 1.0;
 
-    // Clashing tritone Suona blast
     [293.66, 311.13, 415.3, 622.25, 73.42].forEach((freq, idx) => {
       const osc = this.ctx!.createOscillator();
       const bp = this.ctx!.createBiquadFilter();
@@ -456,7 +640,6 @@ export class ElevatorAudio {
       osc.stop(now + 1.35);
     });
 
-    // Harsh TV static tear
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const bp = this.ctx.createBiquadFilter();

@@ -73,12 +73,21 @@
         </div>
 
         <div class="control-dock">
-          <button id="btn-close-door" class="close-btn is-locked" type="button" aria-label="Close elevator door">
-            <span class="close-btn-ring"></span>
-            <span class="close-btn-glyph">▶◀</span>
-            <span id="btn-close-label" class="close-btn-label">閉鎖</span>
+          <div class="cop-panel" aria-hidden="false">
+            <span class="cop-screw tl"></span>
+            <span class="cop-screw tr"></span>
+            <span class="cop-screw bl"></span>
+            <span class="cop-screw br"></span>
+            <div class="cop-dummy-btn" aria-hidden="true">
+              <span class="cop-dummy-glyph">◄│►</span>
+            </div>
+            <button id="btn-close-door" class="close-btn is-locked" type="button" aria-label="Close elevator door">
+              <span class="close-btn-ring"></span>
+              <span class="close-btn-glyph">►│◄</span>
+              <span id="btn-close-label" class="close-btn-label">閉鎖</span>
+            </button>
             <span class="close-btn-key" id="btn-close-key">SPACE</span>
-          </button>
+          </div>
         </div>
       </section>
 

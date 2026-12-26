@@ -234,14 +234,20 @@ export class ElevatorScene {
   private readonly diegeticLedTex: THREE.CanvasTexture;
   private readonly diegeticBtnMat: THREE.MeshStandardMaterial;
 
-  private readonly baseCamPos = new THREE.Vector3(0, 1.54, 1.76);
-  private readonly baseLookAt = new THREE.Vector3(0, 1.44, -5.0);
+  private readonly baseCamPos = new THREE.Vector3(0, 1.48, 2.28);
+  private readonly baseLookAt = new THREE.Vector3(0, 1.38, -5.0);
 
   private currentZone: 0 | 1 | 2 | 3 = 0;
   private doorProgress = 0;
+  private doorBulge = 0;
+  private doorBulgeVel = 0;
+  private doorBloodDecals: THREE.Mesh[] = [];
+  private bloodPrintCount = 0;
   private doorL2Open = 0;
+  private doorL2Cursed = false;
   private doorR2Open = 0;
   private hatchOpen = 0;
+  private blackoutOn = false;
   private shakeIntensity = 0;
   private swayTime = 0;
   private descendVibration = 0;
@@ -265,7 +271,8 @@ export class ElevatorScene {
     const rw = isPortrait ? 288 : 480;
     const rh = isPortrait ? 512 : Math.max(270, Math.round(480 / aspect));
 
-    this.camera = new THREE.PerspectiveCamera(isPortrait ? 68 : 56, aspect, 0.05, 40);
+    // Wider pulled-back cabin framing so door frame, side walls, warning plaque, & COP button panel are ALL clearly visible!
+    this.camera = new THREE.PerspectiveCamera(isPortrait ? 74 : 64, aspect, 0.05, 40);
     this.camera.position.copy(this.baseCamPos);
     this.camera.lookAt(this.baseLookAt);
 
@@ -331,9 +338,9 @@ export class ElevatorScene {
     const elevFloorMat = new THREE.MeshStandardMaterial({ map: textures.elevatorFloor, roughness: 0.95 });
     applyPsxVertexSnap(elevFloorMat, 110);
 
-    const cabinFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.5, 4, 4), elevFloorMat);
+    const cabinFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.0, 4, 4), elevFloorMat);
     cabinFloor.rotation.x = -Math.PI / 2;
-    cabinFloor.position.set(0, 0, 1.15);
+    cabinFloor.position.set(0, 0, 1.45);
     this.scene.add(cabinFloor);
 
     const hazardMat = new THREE.MeshStandardMaterial({ map: textures.hazardStripe, roughness: 0.8 });
@@ -341,25 +348,25 @@ export class ElevatorScene {
     threshold.position.set(0, 0.006, 0.06);
     this.scene.add(threshold);
 
-    const sideWallGeo = new THREE.PlaneGeometry(2.5, 2.6, 4, 4);
+    const sideWallGeo = new THREE.PlaneGeometry(3.0, 2.6, 4, 4);
     const leftCabinWall = new THREE.Mesh(sideWallGeo, steelMat);
     leftCabinWall.rotation.y = Math.PI / 2;
-    leftCabinWall.position.set(-1.32, 1.3, 1.15);
+    leftCabinWall.position.set(-1.32, 1.3, 1.45);
     this.scene.add(leftCabinWall);
 
     const rightCabinWall = new THREE.Mesh(sideWallGeo, steelMat);
     rightCabinWall.rotation.y = -Math.PI / 2;
-    rightCabinWall.position.set(1.32, 1.3, 1.15);
+    rightCabinWall.position.set(1.32, 1.3, 1.45);
     this.scene.add(rightCabinWall);
 
     const cabinBackWall = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.6), steelMat);
-    cabinBackWall.position.set(0, 1.3, 2.4);
+    cabinBackWall.position.set(0, 1.3, 2.95);
     cabinBackWall.rotation.y = Math.PI;
     this.scene.add(cabinBackWall);
 
-    const cabinCeil = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.5), darkTrimMat);
+    const cabinCeil = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 3.0), darkTrimMat);
     cabinCeil.rotation.x = Math.PI / 2;
-    cabinCeil.position.set(0, 2.55, 1.15);
+    cabinCeil.position.set(0, 2.55, 1.45);
     this.scene.add(cabinCeil);
 
     const cabinBulb = new THREE.Mesh(
@@ -405,20 +412,37 @@ export class ElevatorScene {
     plaque.position.set(-1.05, 1.48, 0.195);
     this.scene.add(plaque);
 
-    // Right jamb corroded bakelite button panel
-    const panelBacking = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.04), darkTrimMat);
-    panelBacking.position.set(1.06, 1.24, 0.185);
+    // Right jamb realistic brushed-steel elevator COP (Car Operating Panel)
+    const copPlateMat = new THREE.MeshStandardMaterial({ color: 0x525754, roughness: 0.48, metalness: 0.65 });
+    const panelBacking = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.92, 0.045), copPlateMat);
+    panelBacking.position.set(1.09, 1.32, 0.185);
     this.scene.add(panelBacking);
 
+    // Small unlit vintage floor buttons row for realism
+    const tinyBtnMat = new THREE.MeshStandardMaterial({ color: 0x262928, roughness: 0.5 });
+    for (let r = 0; r < 3; r++) {
+      for (const ox of [-0.055, 0.055]) {
+        const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.026, 0.018, 10), tinyBtnMat);
+        tb.rotation.x = Math.PI / 2;
+        tb.position.set(1.09 + ox, 1.62 - r * 0.085, 0.21);
+        this.scene.add(tb);
+      }
+    }
+
+    // Main diegetic close-door push button (glows subtle pale warm yellow when ready!)
+    const btnBezel = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.115, 0.022), darkTrimMat);
+    btnBezel.position.set(1.09, 1.12, 0.205);
+    this.scene.add(btnBezel);
+
     this.diegeticBtnMat = new THREE.MeshStandardMaterial({
-      color: 0x3b1210,
-      emissive: 0xc9281e,
-      emissiveIntensity: 0.35,
-      roughness: 0.5,
+      color: 0x3b3830,
+      emissive: 0xf5d67a,
+      emissiveIntensity: 0.0,
+      roughness: 0.4,
+      metalness: 0.25,
     });
-    const diegeticBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.025, 12), this.diegeticBtnMat);
-    diegeticBtn.rotation.x = Math.PI / 2;
-    diegeticBtn.position.set(1.06, 1.12, 0.205);
+    const diegeticBtn = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.088, 0.024), this.diegeticBtnMat);
+    diegeticBtn.position.set(1.09, 1.12, 0.214);
     this.scene.add(diegeticBtn);
 
     // Diegetic pixelated red LED floor indicator above doors
@@ -457,6 +481,28 @@ export class ElevatorScene {
     this.rightDoor = new THREE.Mesh(doorGeo, doorMatR);
     this.rightDoor.position.set(0.42, 1.12, -0.01);
     this.scene.add(this.rightDoor);
+
+    // Hidden fresh bloody handprint decals stamped onto steel doors when monsters slam them!
+    const decalMat = new THREE.MeshBasicMaterial({
+      map: sprites.bloodHandprint,
+      transparent: true,
+      alphaTest: 0.08,
+      depthWrite: false,
+    });
+    const slots: [THREE.Mesh, number, number, number][] = [
+      [this.leftDoor, 0.18, 0.34, -0.18],
+      [this.rightDoor, -0.16, 0.18, 0.22],
+      [this.leftDoor, -0.14, -0.15, 0.12],
+      [this.rightDoor, 0.12, -0.32, -0.15],
+    ];
+    for (const [door, x, y, rot] of slots) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.4), decalMat);
+      m.position.set(x, y, 0.032);
+      m.rotation.z = rot;
+      m.visible = false;
+      door.add(m);
+      this.doorBloodDecals.push(m);
+    }
 
     // ---- HAUNTED CHINESE FOLK-HORROR CORRIDOR ----
     this.corridorGroup = new THREE.Group();
@@ -736,15 +782,52 @@ export class ElevatorScene {
 
   public setButtonGlow(state: 'locked' | 'ready' | 'pressed'): void {
     if (state === 'locked') {
-      this.diegeticBtnMat.emissive.setHex(0x521d0c);
-      this.diegeticBtnMat.emissiveIntensity = 0.3;
+      this.diegeticBtnMat.emissive.setHex(0x000000);
+      this.diegeticBtnMat.emissiveIntensity = 0.0;
     } else if (state === 'ready') {
-      this.diegeticBtnMat.emissive.setHex(0xff2a1e);
-      this.diegeticBtnMat.emissiveIntensity = 1.9;
+      // Subtle realistic worn elevator button pale warm-yellow glow (微黃光)!
+      this.diegeticBtnMat.emissive.setHex(0xf5d67a);
+      this.diegeticBtnMat.emissiveIntensity = 0.95;
     } else {
-      this.diegeticBtnMat.emissive.setHex(0xff9f40);
-      this.diegeticBtnMat.emissiveIntensity = 2.2;
+      this.diegeticBtnMat.emissive.setHex(0xffe9a6);
+      this.diegeticBtnMat.emissiveIntensity = 1.45;
     }
+  }
+
+  public setDoorL2Cursed(cursed: boolean): void {
+    this.doorL2Cursed = cursed;
+    this.doorL2Glow.color.setHex(cursed ? 0x8ed4ff : 0xffd088);
+  }
+
+  public setBlackout(on: boolean): void {
+    this.blackoutOn = on;
+    if (on) {
+      this.ambientLight.intensity = 0.08;
+      this.cabinLight.intensity = 0.4;
+      this.backGlowLight.intensity = 0.2;
+      this.hallLights.forEach((l) => (l.intensity = 0));
+      this.hallTubeMats.forEach((m) => m.color.setHex(0x050505));
+    } else {
+      this.setZone(this.currentZone);
+    }
+  }
+
+  /** Physically slams & dents the iron elevator doors inward and stamps a persistent bloody handprint! */
+  public triggerDoorImpact(strength = 1.0, addBloodPrint = true): void {
+    this.doorBulgeVel += (this.reduceScare ? 1.8 : 3.2) * strength;
+    this.triggerShake(0.72 * strength);
+    this.redAlertFlash = Math.max(this.redAlertFlash, (this.reduceScare ? 0.14 : 0.34) * strength);
+    if (addBloodPrint && this.bloodPrintCount < this.doorBloodDecals.length) {
+      this.doorBloodDecals[this.bloodPrintCount].visible = true;
+      this.bloodPrintCount++;
+    }
+  }
+
+  public resetDoorBloodPrints(): void {
+    this.bloodPrintCount = 0;
+    this.doorBloodDecals.forEach((d) => (d.visible = false));
+    this.doorBulge = 0;
+    this.doorBulgeVel = 0;
   }
 
   public setZone(zone: 0 | 1 | 2 | 3): void {
@@ -752,7 +835,6 @@ export class ElevatorScene {
     this.isLobby = false;
     this.corridorGroup.visible = true;
     this.lobbyGroup.visible = false;
-    // Mixed cross-cultural horror progression: urban fluorescent (0) -> decayed amber (1) -> cursed folk lanterns/blood (2-3)
     this.doubleHappyDecal.visible = zone >= 2;
     this.lanternPivots.forEach((p) => {
       p.visible = zone >= 2;
@@ -786,6 +868,7 @@ export class ElevatorScene {
 
   public setLobbyMode(): void {
     this.isLobby = true;
+    this.blackoutOn = false;
     this.corridorGroup.visible = false;
     this.lobbyGroup.visible = true;
     (this.scene.fog as THREE.FogExp2).color.setHex(0xe8dec8);
@@ -798,8 +881,8 @@ export class ElevatorScene {
     this.postMat.uniforms.uTint.value.set(1.04, 1.0, 0.92);
   }
 
-  public updateLedDisplay(floor: number, descending: boolean): void {
-    const key = `${floor}-${descending ? 1 : 0}`;
+  public updateLedDisplay(floor: number, descending: boolean, glitchText?: string): void {
+    const key = glitchText ? `G-${glitchText}` : `${floor}-${descending ? 1 : 0}`;
     if (key === this.lastLedKey) return;
     this.lastLedKey = key;
 
@@ -810,13 +893,13 @@ export class ElevatorScene {
     ctx.lineWidth = 3;
     ctx.strokeRect(1, 1, 158, 38);
 
-    const col = floor === 1 ? '#57e39c' : floor <= 19 ? '#ff2a1e' : '#e08b2d';
+    const col = glitchText ? '#ff1e14' : floor === 1 ? '#57e39c' : floor <= 19 ? '#ff2a1e' : '#e08b2d';
     ctx.fillStyle = col;
     ctx.font = 'bold 24px monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const arrow = floor === 1 ? '■' : descending ? '▼' : '●';
-    ctx.fillText(`${arrow} ${String(floor).padStart(2, '0')}F`, 80, 21);
+    const label = glitchText ?? `${floor === 1 ? '■' : descending ? '▼' : '●'} ${String(floor).padStart(2, '0')}F`;
+    ctx.fillText(label, 80, 21);
     this.diegeticLedTex.needsUpdate = true;
   }
 
@@ -857,7 +940,7 @@ export class ElevatorScene {
     const rw = isPortrait ? 288 : 480;
     const rh = isPortrait ? 512 : Math.max(270, Math.round(480 / aspect));
     this.camera.aspect = aspect;
-    this.camera.fov = isPortrait ? 68 : 56;
+    this.camera.fov = isPortrait ? 74 : 64;
     this.camera.updateProjectionMatrix();
     this.renderTarget.setSize(rw, rh);
     this.postMat.uniforms.uRes.value.set(rw, rh);
@@ -868,6 +951,17 @@ export class ElevatorScene {
     this.swayTime += dt;
     this.flickerPhase += dt;
 
+    // Physical spring-bounce steel door bulge when hammered from outside!
+    const springK = 190;
+    const damp = 14;
+    this.doorBulgeVel += (-springK * this.doorBulge - damp * this.doorBulgeVel) * dt;
+    this.doorBulge += this.doorBulgeVel * dt;
+    const dz = Math.max(-0.04, Math.min(0.14, this.doorBulge));
+    this.leftDoor.position.z = -0.01 + dz;
+    this.rightDoor.position.z = -0.01 + dz * 0.92;
+    this.leftDoor.rotation.y = dz * 0.75;
+    this.rightDoor.rotation.y = -dz * 0.72;
+
     // Gentle eerie swaying of lanterns & paper talismans
     this.lanternPivots.forEach((p, idx) => {
       p.rotation.z = Math.sin(this.swayTime * 1.1 + idx * 1.4) * 0.085;
@@ -876,7 +970,6 @@ export class ElevatorScene {
       s.rotation.x = Math.sin(this.swayTime * 1.6 + idx * 0.9) * 0.06;
     });
 
-    // Slowly falling golden Joss Paper (冥紙) along corridor walls
     const pos = this.jossPoints.geometry.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       let y = pos.getY(i) - dt * (0.24 + (i % 4) * 0.04);
@@ -892,7 +985,8 @@ export class ElevatorScene {
     pos.needsUpdate = true;
 
     this.doorL2Pivot.rotation.y = this.doorL2Open * 1.15;
-    this.doorL2Glow.intensity = this.doorL2Open * 6.0;
+    const l2Flicker = this.doorL2Cursed ? (Math.sin(this.flickerPhase * 34) > 0.2 ? 1.0 : 0.15) : 1.0;
+    this.doorL2Glow.intensity = this.doorL2Open * 7.2 * l2Flicker;
 
     this.doorR2Pivot.rotation.y = -this.doorR2Open * 1.38;
     this.doorR2Glow.intensity = this.doorR2Open * 10.5;
@@ -901,8 +995,7 @@ export class ElevatorScene {
     this.ceilingHatch.position.x = this.hatchOpen * 0.92;
     this.ceilingHatch.rotation.z = this.hatchOpen * 0.35;
 
-    // Aggressive haunted bulb flickering in deeper zones
-    if (!this.isLobby) {
+    if (!this.isLobby && !this.blackoutOn) {
       const p = ZONE_PALETTES[this.currentZone];
       this.hallLights.forEach((light, i) => {
         const baseScale = i === 0 ? 1.0 : i === 1 ? 0.85 : 0.65;
@@ -921,11 +1014,9 @@ export class ElevatorScene {
       });
     }
 
-    // Red alert & glitch decay
     this.redAlertFlash = Math.max(0, this.redAlertFlash - dt * 1.8);
     this.glitchSpike = Math.max(0, this.glitchSpike - dt * 1.6);
 
-    // Camera sway + shake + lunge zoom
     this.shakeIntensity = Math.max(0, this.shakeIntensity - dt * 2.2);
     const sx = (Math.random() - 0.5) * this.shakeIntensity * 0.18;
     const sy = (Math.random() - 0.5) * this.shakeIntensity * 0.14;
@@ -934,7 +1025,7 @@ export class ElevatorScene {
     this.camera.position.set(
       this.baseCamPos.x + Math.sin(this.swayTime * 0.75) * 0.02 + sx,
       this.baseCamPos.y + Math.sin(this.swayTime * 1.35) * 0.015 + sy + vibY,
-      this.baseCamPos.z - this.jumpscareZoom * 0.68
+      this.baseCamPos.z - this.jumpscareZoom * 1.08
     );
     this.camera.lookAt(
       this.baseLookAt.x + Math.sin(this.swayTime * 0.45) * 0.03 + sx * 0.5,
@@ -942,7 +1033,6 @@ export class ElevatorScene {
       this.baseLookAt.z
     );
 
-    // Render 3D scene to low-res PS1 target, then composite with Bayer dither / VHS pass
     this.postMat.uniforms.uTime.value = this.swayTime;
     this.postMat.uniforms.uGlitch.value = this.reduceScare ? this.glitchSpike * 0.25 : this.glitchSpike;
     this.postMat.uniforms.uHorrorPulse.value = this.reduceScare ? this.redAlertFlash * 0.22 : this.redAlertFlash;

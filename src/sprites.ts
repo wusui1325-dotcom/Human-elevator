@@ -6,6 +6,7 @@ export interface SpriteLibrary {
   mimics: Record<MimicVariant, THREE.Texture>;
   monsters: Record<MonsterVariant, THREE.Texture>;
   shadowDisc: THREE.CanvasTexture;
+  bloodHandprint: THREE.CanvasTexture;
 }
 
 const HUMAN_FILES: Record<HumanVariant, string> = {
@@ -21,6 +22,11 @@ const HUMAN_FILES: Record<HumanVariant, string> = {
   jogger: 'human_jogger.png',
   doctor: 'human_doctor.png',
   raincoat: 'human_raincoat.png',
+  chef: 'human_chef.png',
+  mother: 'human_mother.png',
+  priest: 'human_priest.png',
+  firefighter: 'human_firefighter.png',
+  bride: 'human_bride.png',
 };
 
 const MIMIC_FILES: Record<MimicVariant, string> = {
@@ -36,6 +42,11 @@ const MIMIC_FILES: Record<MimicVariant, string> = {
   melted_wax: 'mimic_melted.png',
   spider_head: 'mimic_spider_head.png',
   surgical_staple: 'mimic_stapled.png',
+  bride_veil: 'mimic_bride_veil.png',
+  fake_elderly: 'mimic_fake_elderly.png',
+  swaddled_thing: 'mimic_swaddled.png',
+  smiling_butcher: 'mimic_chef.png',
+  corrupted_priest: 'mimic_corrupted_priest.png',
 };
 
 const MONSTER_FILES: Record<MonsterVariant, string> = {
@@ -51,6 +62,10 @@ const MONSTER_FILES: Record<MonsterVariant, string> = {
   pyramid_cage: 'monster_pyramid_cage.png',
   mannequin_head: 'monster_mannequin.png',
   tv_static: 'monster_tv_static.png',
+  door_peeker: 'monster_door_peeker.png',
+  plague_butcher: 'monster_plague_butcher.png',
+  bell_wraith: 'monster_bell_wraith.png',
+  skin_crawler: 'monster_skin_crawler.png',
 };
 
 function makeShadowDisc(): THREE.CanvasTexture {
@@ -59,12 +74,48 @@ function makeShadowDisc(): THREE.CanvasTexture {
   c.height = 64;
   const ctx = c.getContext('2d')!;
   const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-  grad.addColorStop(0, 'rgba(0, 0, 0, 0.72)');
-  grad.addColorStop(0.6, 'rgba(0, 0, 0, 0.36)');
+  grad.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
+  grad.addColorStop(0.6, 'rgba(0, 0, 0, 0.42)');
   grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** Gritty pixelated bloody handprint stamped inside metal elevator doors upon monster impact */
+function makeBloodHandprint(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 80;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = 'rgba(132, 8, 8, 0.92)';
+  // Palm
+  ctx.fillRect(20, 34, 24, 22);
+  ctx.fillRect(18, 38, 28, 14);
+  // 4 fingers + thumb smeared downward
+  const fingers = [
+    [18, 14, 5, 22],
+    [25, 8, 5, 27],
+    [33, 6, 5, 29],
+    [40, 12, 5, 23],
+    [10, 36, 9, 6],
+  ];
+  for (const [x, y, w, h] of fingers) {
+    ctx.fillRect(x, y, w, h);
+  }
+  // Darker clotted palm smears & blood drips
+  ctx.fillStyle = 'rgba(72, 2, 2, 0.88)';
+  ctx.fillRect(23, 38, 18, 12);
+  ctx.fillStyle = 'rgba(148, 12, 10, 0.85)';
+  ctx.fillRect(21, 56, 4, 18);
+  ctx.fillRect(31, 56, 3, 22);
+  ctx.fillRect(39, 55, 3, 14);
+  const tex = new THREE.CanvasTexture(c);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
@@ -102,5 +153,6 @@ export function buildSpriteLibrary(): SpriteLibrary {
     mimics,
     monsters,
     shadowDisc: makeShadowDisc(),
+    bloodHandprint: makeBloodHandprint(),
   };
 }

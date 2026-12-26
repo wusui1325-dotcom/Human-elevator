@@ -25,7 +25,12 @@ export type HumanVariant =
   | 'worker'
   | 'jogger'
   | 'doctor'
-  | 'raincoat';
+  | 'raincoat'
+  | 'chef'
+  | 'mother'
+  | 'priest'
+  | 'firefighter'
+  | 'bride';
 
 export type MimicVariant =
   | 'spiral_face'
@@ -39,7 +44,12 @@ export type MimicVariant =
   | 'centipede_mouth'
   | 'melted_wax'
   | 'spider_head'
-  | 'surgical_staple';
+  | 'surgical_staple'
+  | 'bride_veil'
+  | 'fake_elderly'
+  | 'swaddled_thing'
+  | 'smiling_butcher'
+  | 'corrupted_priest';
 
 export type MonsterVariant =
   | 'tall_shadow'
@@ -53,23 +63,33 @@ export type MonsterVariant =
   | 'meat_surgeon'
   | 'pyramid_cage'
   | 'mannequin_head'
-  | 'tv_static';
+  | 'tv_static'
+  | 'door_peeker'
+  | 'plague_butcher'
+  | 'bell_wraith'
+  | 'skin_crawler';
 
 export type EntityVariant = HumanVariant | MimicVariant | MonsterVariant;
 
-export type SpawnOrigin = 'corridor' | 'door_l2' | 'door_r2' | 'ceiling';
+export type SpawnOrigin = 'corridor' | 'door_l2' | 'door_r2' | 'ceiling' | 'door_crack';
 
 export type FloorEventType =
-  | 'empty'
   | 'human'
   | 'human_l2'
   | 'human_pair'
+  | 'human_trio'
+  | 'mixed_pair'
+  | 'mixed_trio'
   | 'mimic'
+  | 'mimic_l2'
   | 'monster'
   | 'ambush_ceiling'
   | 'ambush_r2'
+  | 'double_ambush'
   | 'chase'
-  | 'false_chase';
+  | 'false_chase'
+  | 'zero_frame_scare'
+  | 'blackout_rush';
 
 export interface MoodRule {
   id: string;
@@ -92,6 +112,10 @@ export interface ActiveEntitySpec {
   laneX: number;
   running: boolean;
   isDecoy?: boolean;
+  isActor?: boolean;
+  isFrameZero?: boolean;
+  isCursedL2?: boolean;
+  lungeSpeed?: number;
   coatColor?: number;
   hasGlasses?: boolean;
 }
@@ -103,6 +127,8 @@ export interface FloorPlan {
   entities: ActiveEntitySpec[];
   potentialHumans: number;
   zone: 0 | 1 | 2 | 3;
+  hasBlackout?: boolean;
+  blackoutAt?: number;
   moodNote?: string;
 }
 
