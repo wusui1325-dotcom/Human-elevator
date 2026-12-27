@@ -1271,3 +1271,74 @@ body {
     filter: contrast(1.6) brightness(1.15);
   }
 }
+
+/* ---------- GHOSTLY ELEVATOR GLASS REFLECTION HAUNT ---------- */
+.reflection-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 14;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.85s ease-in-out;
+  mix-blend-mode: screen;
+}
+
+.reflection-overlay.is-visible {
+  opacity: 0.36;
+}
+
+.reflection-img {
+  width: min(86vw, 86vh);
+  height: min(86vw, 86vh);
+  object-fit: contain;
+  filter: contrast(1.25) brightness(0.95) saturate(0.45);
+}
+
+/* ---------- FAKE 1998 VHS "NO SIGNAL" CRASH SCREEN ---------- */
+.fake-crash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 62;
+  pointer-events: none;
+  background: #040718;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  color: #e6f0ff;
+  text-shadow: 0 0 10px rgba(140, 195, 255, 0.75);
+  animation: vhsCrashFlicker 0.12s steps(2, end) infinite;
+}
+
+.fake-crash-title {
+  font-size: clamp(1.6rem, 5vw, 3rem);
+  font-weight: 900;
+  letter-spacing: 0.22em;
+  background: #0d2280;
+  padding: 6px 22px;
+  border: 2px solid rgba(220, 235, 255, 0.7);
+}
+
+.fake-crash-sub {
+  font-size: clamp(0.85rem, 2.2vw, 1.1rem);
+  letter-spacing: 0.16em;
+  opacity: 0.82;
+}
+
+@keyframes vhsCrashFlicker {
+  0% { filter: brightness(1.0); }
+  50% { filter: brightness(0.86) contrast(1.18); }
+  100% { filter: brightness(1.08); }
+}
+
+/* Full-bleed door-crack peeper mode */
+.jumpscare-overlay.is-fullbleed .jumpscare-img {
+  width: 100vw;
+  height: 100vh;
+  object-fit: cover;
+}

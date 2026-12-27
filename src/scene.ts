@@ -752,7 +752,7 @@ export class ElevatorScene {
     // Eerie distant Heiwuchang pixel-art billboard visible ONLY on the Title Screen diorama!
     this.titleGhostGroup = new THREE.Group();
     const ghostMat = new THREE.MeshBasicMaterial({
-      map: sprites.monsters.tall_shadow,
+      map: sprites.uncannyTallman,
       color: 0xffffff,
       transparent: true,
       alphaTest: 0.45,

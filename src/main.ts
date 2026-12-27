@@ -96,6 +96,13 @@ class HumanElevatorApp {
   private lastFrameFakeoutFired = false;
   private jumpscareTimeout: number | null = null;
   private heartbeatVigTimeout: number | null = null;
+  private fakeCrashCount = 0;
+  private fakeCrashTimer = -1;
+  private fakeCrashArmed = false;
+  private binauralKnockCooldown = 14;
+  private titleHauntTimer = 0;
+  private titleHauntFired = false;
+  private emptyFloorAmbushArmed = false;
 
   private runElapsedSec = 0;
   private savedCount = 0;
@@ -149,6 +156,8 @@ class HumanElevatorApp {
     horrorAlert: ensureOverlayEl('horror-alert-banner', 'horror-alert-banner hidden'),
     breachFlash: el('breach-flash'),
     heartbeatVignette: ensureOverlayEl('heartbeat-vignette', 'heartbeat-vignette'),
+    reflectionOverlay: ensureOverlayEl('reflection-overlay', 'reflection-overlay'),
+    fakeCrashOverlay: ensureOverlayEl('fake-crash-overlay', 'fake-crash-overlay hidden'),
     jumpscareOverlay: ensureOverlayEl('jumpscare-overlay', 'jumpscare-overlay hidden'),
     jumpscareImg: (() => {
       const existing = document.getElementById('jumpscare-img') as HTMLImageElement | null;
@@ -215,6 +224,10 @@ class HumanElevatorApp {
       './sprites/uncanny_scream.png',
       './sprites/prop_stowaway_terror.png',
       './sprites/prop_ceiling_face.png',
+      './sprites/uncanny_woman.png',
+      './sprites/uncanny_peeper.png',
+      './sprites/uncanny_tallman.png',
+      './sprites/uncanny_reflection.png',
     ].forEach((u) => {
       const img = new Image();
       img.src = u;
@@ -524,7 +537,7 @@ class HumanElevatorApp {
   }
 
   private triggerUncannyJumpscare(
-    face: 'smile' | 'scream' | 'stowaway' | 'ceiling',
+    face: 'smile' | 'scream' | 'stowaway' | 'ceiling' | 'woman' | 'peeper',
     mode: 'violent' | 'flash',
     durationMs: number
   ): void {
@@ -534,16 +547,28 @@ class HumanElevatorApp {
       scream: './sprites/uncanny_scream.png',
       stowaway: './sprites/prop_stowaway_terror.png',
       ceiling: './sprites/prop_ceiling_face.png',
+      woman: './sprites/uncanny_woman.png',
+      peeper: './sprites/uncanny_peeper.png',
     };
     if (this.jumpscareTimeout !== null) {
       window.clearTimeout(this.jumpscareTimeout);
     }
     this.dom.jumpscareImg.src = map[face];
-    this.dom.jumpscareOverlay.className = `jumpscare-overlay ${mode === 'violent' ? 'is-violent' : 'is-flash'}`;
+    const fullbleed = face === 'peeper' ? ' is-fullbleed' : '';
+    this.dom.jumpscareOverlay.className = `jumpscare-overlay ${mode === 'violent' ? 'is-violent' : 'is-flash'}${fullbleed}`;
     this.jumpscareTimeout = window.setTimeout(() => {
       this.dom.jumpscareOverlay.className = 'jumpscare-overlay hidden';
       this.jumpscareTimeout = null;
     }, durationMs);
+  }
+
+  private setCursedTabTitle(active: boolean): void {
+    if (!active) {
+      document.title = this.t().docTitle;
+      return;
+    }
+    const curses = ['別回頭', '門沒鎖', '它在你後面', '不要看鏡子', '我看見你了', '你關不了門'];
+    document.title = curses[Math.floor(Math.random() * curses.length)];
   }
 
   private pulseHeartbeatVignette(): void {
@@ -583,7 +608,10 @@ class HumanElevatorApp {
     this.view.setWallEyes(false);
     this.view.setBloodFog(false);
     this.view.setStowawayVisible(false, 0);
+    this.emptyFloorAmbushArmed = false;
     this.dom.jumpscareOverlay.className = 'jumpscare-overlay hidden';
+    this.dom.fakeCrashOverlay.classList.add('hidden');
+    this.dom.reflectionOverlay.classList.remove('is-visible');
     this.dom.heartbeatVignette.classList.remove('is-beat');
     this.showHorrorAlert(null);
   }
@@ -613,6 +641,11 @@ class HumanElevatorApp {
     this.stowawayTriggerTimer = -1;
     this.stowawayEjectRemaining = 0;
     this.stowawayTimeLeft = 0;
+    this.fakeCrashCount = 0;
+    this.fakeCrashTimer = -1;
+    this.fakeCrashArmed = false;
+    this.binauralKnockCooldown = 11;
+    this.setCursedTabTitle(false);
     this.resetFloorHorrorStates();
     this.clearFloorEntities();
 
@@ -682,6 +715,9 @@ class HumanElevatorApp {
     this.dom.hudFloorBadge.classList.add('hidden');
     this.dom.hudMoodCard.classList.add('hidden');
     this.dom.btnRulesIngame.classList.add('hidden');
+    this.titleHauntTimer = 0;
+    this.titleHauntFired = false;
+    this.setCursedTabTitle(false);
     this.dom.screenTitle.classList.remove('hidden');
     this.updateTitleModeUI();
   }
@@ -833,6 +869,16 @@ class HumanElevatorApp {
       }
     }
 
+    // FALSE-SAFE EMPTY FLOOR AMBUSH! The exact millisecond you relax and press Close on an empty floor!
+    if (this.emptyFloorAmbushArmed) {
+      this.emptyFloorAmbushArmed = false;
+      this.audio.playUncannyJumpscare('fakeout');
+      this.view.setDoorClaws(true);
+      this.view.triggerDoorImpact(1.3, true);
+      this.view.triggerInvertFlash(0.085);
+      this.triggerUncannyJumpscare(Math.random() < 0.55 ? 'peeper' : 'woman', 'flash', 250);
+    }
+
     this.audio.playButtonClick(false);
     this.audio.playDoorSlide(false);
     this.dom.btnClose.classList.add('is-pressed');
@@ -883,6 +929,13 @@ class HumanElevatorApp {
       this.view.setBloodFog(plan.anomaly === 'blood_fog' || plan.type === 'blood_fog_rush');
       this.audio.setZoneAmbience(plan.zone);
       this.audio.playChime(false);
+      if (plan.floor <= 32 && Math.random() < 0.45) {
+        this.setCursedTabTitle(true);
+      }
+      if ((plan.entities.length === 0 || plan.type === 'human') && plan.floor <= 42 && Math.random() < 0.34) {
+        this.emptyFloorAmbushArmed = true;
+        this.audio.playCursedMusicBox();
+      }
     }
 
     // Dead silence on silent_ambush or listen_freeze floors!
@@ -999,16 +1052,36 @@ class HumanElevatorApp {
     this.stowawayTriggerTimer = -1;
     this.stowawayEjectRemaining = 0;
     this.stowawayTimeLeft = 0;
+    this.fakeCrashCount = 0;
+    this.fakeCrashTimer = -1;
+    this.fakeCrashArmed = false;
+    this.binauralKnockCooldown = 11;
+    this.setCursedTabTitle(false);
 
     if (this.pendingStowawayVariant) {
       this.stowawayTriggerTimer = 0.48;
     }
+    const triggerFakeCrash =
+      !this.pendingStowawayVariant &&
+      !this.save.reduceScare &&
+      this.fakeCrashCount < 2 &&
+      plan.floor <= 36 &&
+      plan.floor >= 8 &&
+      Math.random() < 0.14;
+    if (triggerFakeCrash) {
+      this.fakeCrashCount++;
+      this.fakeCrashArmed = true;
+      this.fakeCrashTimer = 0.45;
+    }
+
     this.phase = 'descending';
     this.descendTimer = this.pendingStowawayVariant
       ? 2.2
-      : hasShaftEvent
-        ? 1.55
-        : FLOOR_STEP_DURATION + (this.phantomSlamTimer > 0 ? 0.38 : 0);
+      : triggerFakeCrash
+        ? 2.55
+        : hasShaftEvent
+          ? 1.55
+          : FLOOR_STEP_DURATION + (this.phantomSlamTimer > 0 ? 0.38 : 0);
     this.view.setDescendVibration(1);
     this.audio.setMoving(true);
     this.updateCloseButtonUI();
@@ -1059,12 +1132,14 @@ class HumanElevatorApp {
 
     this.phase = 'jumpscare';
     this.phaseTimer = 0;
-    this.audio.playBreachSting();
-    this.audio.playTinnitus(2.0);
-    this.view.triggerShake(1.25);
+    this.audio.playDoubleJumpscare();
+    this.audio.playTinnitus(2.2);
+    this.view.triggerShake(1.35);
     this.view.triggerRedAlert(1.0);
-    this.view.triggerInvertFlash(0.09);
-    this.triggerUncannyJumpscare(Math.random() < 0.6 ? 'scream' : 'smile', 'violent', 1150);
+    this.view.triggerInvertFlash(0.1);
+    this.setCursedTabTitle(true);
+    const firstFace = (['woman', 'scream', 'smile'] as const)[Math.floor(Math.random() * 3)];
+    this.triggerUncannyJumpscare(firstFace, 'violent', 330);
     if (!this.save.reduceScare) {
       this.dom.breachFlash.classList.add('is-active');
     }
@@ -1229,12 +1304,61 @@ class HumanElevatorApp {
 
     if (this.phase === 'title') {
       this.view.setDoorOpenProgress(0.36 + Math.sin(performance.now() * 0.0007) * 0.03);
+      this.titleHauntTimer += dt;
+      if (!this.titleHauntFired && this.titleHauntTimer >= 6.5 && !this.save.reduceScare) {
+        this.titleHauntFired = true;
+        this.view.triggerInvertFlash(0.065);
+        this.triggerUncannyJumpscare('peeper', 'flash', 130);
+        this.audio.playBinauralKnock(Math.random() < 0.5 ? -1 : 1);
+      }
       return;
     }
 
     if (this.phase === 'descending') {
       this.runElapsedSec += dt;
       this.descendTimer -= dt;
+
+      // BINAURAL REAL-LIFE KNOCKING BEHIND YOUR HEAD during dark descents!
+      this.binauralKnockCooldown -= dt;
+      if (this.binauralKnockCooldown <= 0 && plan && plan.floor <= 42 && !this.fakeCrashArmed) {
+        this.binauralKnockCooldown = 14 + Math.random() * 14;
+        this.audio.playBinauralKnock(Math.random() < 0.5 ? -1 : 1);
+        if (plan.floor <= 32 && !this.save.reduceScare) {
+          this.dom.reflectionOverlay.classList.add('is-visible');
+        }
+      }
+
+      // FAKE 1998 VHS "NO SIGNAL" CRASH -> DEAD SILENCE -> UNCANNY EXPLOSION!
+      if (this.fakeCrashArmed && this.fakeCrashTimer > 0) {
+        this.fakeCrashTimer -= dt;
+        if (this.fakeCrashTimer <= 0) {
+          this.fakeCrashArmed = false;
+          this.audio.setMoving(false);
+          this.audio.setDeadSilence(true);
+          this.audio.playSignalLost();
+          this.dom.fakeCrashOverlay.classList.remove('hidden');
+          this.setCursedTabTitle(true);
+          window.setTimeout(() => {
+            if (this.phase !== 'descending') {
+              this.dom.fakeCrashOverlay.classList.add('hidden');
+              return;
+            }
+            this.dom.fakeCrashOverlay.classList.add('hidden');
+            this.audio.setDeadSilence(false);
+            this.audio.setMoving(true);
+            this.audio.playDoubleJumpscare();
+            this.view.triggerShake(1.25);
+            this.view.triggerRedAlert(0.95);
+            this.view.triggerInvertFlash(0.095);
+            this.triggerUncannyJumpscare(Math.random() < 0.55 ? 'woman' : 'scream', 'violent', 320);
+            window.setTimeout(() => {
+              if (this.phase === 'descending') {
+                this.triggerUncannyJumpscare('peeper', 'flash', 220);
+              }
+            }, 340);
+          }, 1250);
+        }
+      }
 
       // STOWAWAY BETRAYAL! The "human" you just saved reveals itself INSIDE the closed cabin!
       if (this.stowawayTriggerTimer > 0) {
@@ -1248,6 +1372,8 @@ class HumanElevatorApp {
           this.stowawayTimeLeft = 2.25;
           this.audio.setMoving(false);
           this.audio.playStowawayBetrayal();
+          this.audio.playShepardTension(2.1);
+          this.setCursedTabTitle(true);
           this.view.setDescendVibration(0.35);
           this.view.setEmergencyLight(true);
           this.view.setStowawayVisible(true, 0);
@@ -1358,7 +1484,8 @@ class HumanElevatorApp {
           this.view.triggerShake(fzEnt.spec.variant === 'door_peeker' ? 0.85 : 0.45);
           this.view.triggerRedAlert(fzEnt.spec.variant === 'door_peeker' ? 0.65 : 0.3);
           if (fzEnt.spec.variant === 'door_peeker') {
-            this.view.triggerInvertFlash(0.06);
+            this.view.triggerInvertFlash(0.085);
+            this.triggerUncannyJumpscare('peeper', 'flash', 210);
           }
         }
       }
@@ -1515,7 +1642,7 @@ class HumanElevatorApp {
           this.audio.playBlackoutSnap(true);
           this.audio.playUncannyJumpscare('micro');
           this.view.triggerShake(0.58);
-          this.triggerUncannyJumpscare('smile', 'flash', 120);
+          this.triggerUncannyJumpscare(Math.random() < 0.5 ? 'woman' : 'smile', 'flash', 145);
           if (plan?.type === 'silent_ambush' && plan.silentOutcome === 'peeker_flash') {
             this.audio.playFrameZeroSting();
             this.view.triggerInvertFlash(0.08);
@@ -1719,6 +1846,7 @@ class HumanElevatorApp {
         this.isDoorJammed = true;
         this.doorProgress = 0.54;
         this.audio.playDoorJam();
+        this.audio.playShepardTension(1.8);
         this.view.setDoorClaws(true);
         this.view.setEmergencyLight(true);
         this.view.triggerShake(0.68);
@@ -1804,7 +1932,7 @@ class HumanElevatorApp {
           this.view.setDoorClaws(true);
           this.view.triggerDoorImpact(1.2, true);
           this.view.triggerInvertFlash(0.07);
-          this.triggerUncannyJumpscare(Math.random() < 0.5 ? 'scream' : 'stowaway', 'flash', 185);
+          this.triggerUncannyJumpscare((['peeper', 'woman', 'scream', 'stowaway'] as const)[Math.floor(Math.random() * 4)], 'flash', 215);
         }
       }
 
@@ -1855,10 +1983,12 @@ class HumanElevatorApp {
       const easeOut = 1 - Math.pow(1 - p, 3);
       this.view.setJumpscareZoom(this.save.reduceScare ? easeOut * 0.22 : easeOut * 1.15);
 
-      if (!this.jumpscarePulse2Fired && this.phaseTimer >= 0.26) {
+      if (!this.jumpscarePulse2Fired && this.phaseTimer >= 0.34) {
         this.jumpscarePulse2Fired = true;
-        this.view.triggerInvertFlash(0.065);
-        this.view.triggerShake(0.95);
+        this.view.triggerInvertFlash(0.09);
+        this.view.triggerShake(1.3);
+        const secondFace = (['peeper', 'woman', 'scream'] as const)[Math.floor(Math.random() * 3)];
+        this.triggerUncannyJumpscare(secondFace, 'violent', 820);
       }
 
       // Violently thrash the breaching entity right into the camera lens!

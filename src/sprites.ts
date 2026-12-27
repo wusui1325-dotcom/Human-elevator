@@ -14,6 +14,7 @@ export interface SpriteLibrary {
   stowawayTerror: THREE.Texture;
   uncannySmile: THREE.Texture;
   uncannyScream: THREE.Texture;
+  uncannyTallman: THREE.Texture;
 }
 
 const HUMAN_FILES: Record<HumanVariant, string> = {
@@ -162,6 +163,8 @@ export function buildSpriteLibrary(): SpriteLibrary {
     monsters[k] = loadPixelTex(loader, MONSTER_FILES[k]);
   });
 
+  mimics.neck_snap = loadUncannyTex(loader, 'uncanny_tallman.png');
+
   return {
     humans,
     mimics,
@@ -175,5 +178,6 @@ export function buildSpriteLibrary(): SpriteLibrary {
     stowawayTerror: loadUncannyTex(loader, 'prop_stowaway_terror.png'),
     uncannySmile: loadUncannyTex(loader, 'uncanny_smile.png'),
     uncannyScream: loadUncannyTex(loader, 'uncanny_scream.png'),
+    uncannyTallman: loadUncannyTex(loader, 'uncanny_tallman.png'),
   };
 }

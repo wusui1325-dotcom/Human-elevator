@@ -1287,4 +1287,143 @@ export class ElevatorAudio {
     src.start(now);
     src.stop(now + 0.62);
   }
+
+  /**
+   * HYPER-REALISTIC BINAURAL KNOCKING RIGHT BEHIND THE PLAYER'S REAL-LIFE HEAD!
+   * Dry wooden/knuckle 3-knock sequence panned 100% hard left or right with minimal reverb
+   * so headphone users genuinely think someone knocked on their real door/wall!
+   */
+  playBinauralKnock(side: -1 | 1): void {
+    if (!this.ctx || !this.dryBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const scale = this.reduceScare ? 0.45 : 1.0;
+    const knocks = [0, 0.24, 0.44];
+
+    knocks.forEach((off, idx) => {
+      const t = now + off;
+      // Hollow wood/door body thump
+      const body = this.ctx!.createOscillator();
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(165 - idx * 8, t);
+      body.frequency.exponentialRampToValueAtTime(58, t + 0.055);
+      const bg = this.ctx!.createGain();
+      bg.gain.setValueAtTime(0.46 * scale, t);
+      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.068);
+      body.connect(bg);
+      this.routeOut(bg, 0.04, side * 0.96);
+      body.start(t);
+      body.stop(t + 0.075);
+
+      // Crisp knuckle transient click
+      const click = this.ctx!.createBufferSource();
+      click.buffer = this.noiseBuffer!;
+      const bp = this.ctx!.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 3.6;
+      bp.frequency.value = 920 + idx * 90;
+      const cg = this.ctx!.createGain();
+      cg.gain.setValueAtTime(0.32 * scale, t);
+      cg.gain.exponentialRampToValueAtTime(0.001, t + 0.032);
+      click.connect(bp);
+      bp.connect(cg);
+      this.routeOut(cg, 0.05, side * 0.96);
+      click.start(t);
+      click.stop(t + 0.04);
+    });
+  }
+
+  /**
+   * TWO-STAGE STARTLE-RESET DOUBLE JUMPSCARE:
+   * Stage 1 hits -> 320ms of DEAD VACUUM SILENCE -> Stage 2 slams 20% harder!
+   */
+  playDoubleJumpscare(): void {
+    this.playUncannyJumpscare('scream');
+    if (this.reduceScare) return;
+    window.setTimeout(() => {
+      this.playUncannyJumpscare('stowaway');
+    }, 340);
+  }
+
+  /** 1998 CRT degauss thump + harsh VHS static burst cutting abruptly to dead silence */
+  playSignalLost(): void {
+    if (!this.ctx || !this.dryBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const scale = this.reduceScare ? 0.45 : 1.0;
+
+    // CRT magnetic degauss thump
+    const deg = this.ctx.createOscillator();
+    deg.type = 'sine';
+    deg.frequency.setValueAtTime(110, now);
+    deg.frequency.exponentialRampToValueAtTime(32, now + 0.22);
+    const dg = this.ctx.createGain();
+    dg.gain.setValueAtTime(0.55 * scale, now);
+    dg.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+    deg.connect(dg);
+    this.routeOut(dg, 0.15);
+    deg.start(now);
+    deg.stop(now + 0.27);
+
+    // Harsh VHS white noise cutting dead at 260ms
+    const st = this.ctx.createBufferSource();
+    st.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 1400;
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.36 * scale, now);
+    sg.gain.setValueAtTime(0.34 * scale, now + 0.22);
+    sg.gain.linearRampToValueAtTime(0.0001, now + 0.26);
+    st.connect(hp);
+    hp.connect(sg);
+    this.routeOut(sg, 0.1);
+    st.start(now);
+    st.stop(now + 0.28);
+  }
+
+  /** Painfully slow, pitch-warping detuned antique music box drenched in shaft reverb */
+  playCursedMusicBox(): void {
+    if (!this.ctx || !this.dryBus) return;
+    const now = this.ctx.currentTime;
+    const notes = [659.25, 622.25, 493.88, 349.23]; // E5 -> D#5 -> B4 -> F4 eerie tritone descent
+    notes.forEach((f, i) => {
+      const t = now + i * 0.48;
+      const osc = this.ctx!.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.linearRampToValueAtTime(f * (i === 3 ? 0.91 : 0.97), t + 0.55);
+      const g = this.ctx!.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.085, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0007, t + 0.78);
+      osc.connect(g);
+      this.routeOut(g, 0.82, (i % 2 === 0 ? -0.35 : 0.35));
+      osc.start(t);
+      osc.stop(t + 0.82);
+    });
+  }
+
+  /** Subtle rising Shepard-like dissonant tension sweep during jammed doors & stowaway fights */
+  playShepardTension(durationSec = 1.6): void {
+    if (!this.ctx || !this.dryBus || this.reduceScare) return;
+    const now = this.ctx.currentTime;
+    [110, 220, 440].forEach((base, idx) => {
+      const osc = this.ctx!.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(base * (idx === 1 ? 1.06 : 1.0), now);
+      osc.frequency.exponentialRampToValueAtTime(base * 1.92, now + durationSec);
+      const bp = this.ctx!.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 4.0;
+      bp.frequency.value = 320 + idx * 240;
+      const g = this.ctx!.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.055, now + durationSec * 0.72);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + durationSec);
+      osc.connect(bp);
+      bp.connect(g);
+      this.routeOut(g, 0.55);
+      osc.start(now);
+      osc.stop(now + durationSec + 0.05);
+    });
+  }
 }
