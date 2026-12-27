@@ -1426,4 +1426,112 @@ export class ElevatorAudio {
       osc.stop(now + durationSec + 0.05);
     });
   }
+
+  /** Piercing realistic elevator OVERLOAD alarm buzzer when an invisible entity boards inside! */
+  playOverloadBuzzer(): void {
+    if (!this.ctx || !this.dryBus) return;
+    const now = this.ctx.currentTime;
+    const scale = this.reduceScare ? 0.45 : 1.0;
+
+    [0, 0.36, 0.72].forEach((off) => {
+      const t = now + off;
+      [880, 932.33, 1760].forEach((freq, idx) => {
+        const osc = this.ctx!.createOscillator();
+        osc.type = idx === 2 ? 'square' : 'sawtooth';
+        osc.frequency.setValueAtTime(freq, t);
+        const bp = this.ctx!.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 1400;
+        bp.Q.value = 2.4;
+        const g = this.ctx!.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime((idx === 2 ? 0.08 : 0.14) * scale, t + 0.01);
+        g.gain.setValueAtTime((idx === 2 ? 0.08 : 0.14) * scale, t + 0.24);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.29);
+        osc.connect(bp);
+        bp.connect(g);
+        this.routeOut(g, 0.42);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      });
+    });
+  }
+
+  /** Crystalline high-frequency CCTV glass lens shatter + metal housing crunch */
+  playGlassShatter(): void {
+    if (!this.ctx || !this.dryBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const scale = this.reduceScare ? 0.45 : 1.0;
+
+    // Sharp impact crack
+    const crack = this.ctx.createBufferSource();
+    crack.buffer = this.noiseBuffer;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 3400;
+    const cg = this.ctx.createGain();
+    cg.gain.setValueAtTime(0.65 * scale, now);
+    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    crack.connect(hp);
+    hp.connect(cg);
+    this.routeOut(cg, 0.45);
+    crack.start(now);
+    crack.stop(now + 0.25);
+
+    // Falling shimmering glass shards
+    [0.02, 0.06, 0.11, 0.17, 0.24, 0.31].forEach((off, i) => {
+      const t = now + off;
+      const shard = this.ctx!.createOscillator();
+      shard.type = 'triangle';
+      shard.frequency.setValueAtTime(2800 + ((i * 733) % 2900), t);
+      shard.frequency.exponentialRampToValueAtTime(1200 + ((i * 419) % 1200), t + 0.09);
+      const sg = this.ctx!.createGain();
+      sg.gain.setValueAtTime(0.11 * scale, t);
+      sg.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      shard.connect(sg);
+      this.routeOut(sg, 0.55, (i % 2 === 0 ? -0.6 : 0.6));
+      shard.start(t);
+      shard.stop(t + 0.11);
+    });
+  }
+
+  /** Eerie phantom button press beep when an invisible hand presses OPEN inside the elevator */
+  playSelfPressBeep(): void {
+    if (!this.ctx || !this.dryBus) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1180, now);
+    osc.frequency.exponentialRampToValueAtTime(780, now + 0.06);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(g);
+    this.routeOut(g, 0.45, 0.55);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  /**
+   * 3-ACT TRAUMA BREACH AUDIO SEQUENCE:
+   * Act 1 (0ms): Glass shatter + 6-layer screaming lens-grab lunge
+   * Act 2 (420ms): Abrupt vacuum silence + close-up wet breath rasp directly in one ear
+   * Act 3 (780ms): Massive 2nd-wave sub-bass earthquake + waterphone/vocal roar!
+   */
+  playBreachSequence(): void {
+    this.playGlassShatter();
+    this.playUncannyJumpscare('scream');
+    if (this.reduceScare) return;
+
+    // Act 2: Close-up wet breathing in the dark right beside one ear
+    window.setTimeout(() => {
+      this.playListenBreath(Math.random() < 0.5 ? -0.92 : 0.92);
+    }, 440);
+
+    // Act 3: Second wave even louder & deeper!
+    window.setTimeout(() => {
+      this.playUncannyJumpscare('stowaway');
+      this.playDoorBang(2);
+    }, 780);
+  }
 }
