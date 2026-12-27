@@ -37,6 +37,16 @@ function el<T extends HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }
 
+function ensureOverlayEl(id: string, className: string, parentId = 'app'): HTMLElement {
+  const existing = document.getElementById(id);
+  if (existing) return existing;
+  const node = document.createElement('div');
+  node.id = id;
+  node.className = className;
+  (document.getElementById(parentId) ?? document.body).appendChild(node);
+  return node;
+}
+
 class HumanElevatorApp {
   private readonly save: SaveData;
   private readonly audio: ElevatorAudio;
@@ -128,10 +138,18 @@ class HumanElevatorApp {
     muteLabel: el('mute-label'),
     langSelect: el<HTMLSelectElement>('lang-select'),
     toast: el('toast-banner'),
-    horrorAlert: el('horror-alert-banner'),
+    horrorAlert: ensureOverlayEl('horror-alert-banner', 'horror-alert-banner hidden'),
     breachFlash: el('breach-flash'),
-    subliminalFlash: el('subliminal-flash'),
-    subliminalText: el('subliminal-text'),
+    subliminalFlash: ensureOverlayEl('subliminal-flash', 'subliminal-flash hidden'),
+    subliminalText: (() => {
+      const existing = document.getElementById('subliminal-text');
+      if (existing) return existing;
+      const span = document.createElement('span');
+      span.id = 'subliminal-text';
+      span.className = 'subliminal-text';
+      ensureOverlayEl('subliminal-flash', 'subliminal-flash hidden').appendChild(span);
+      return span;
+    })(),
     modePreviewNote: el('mode-preview-note'),
     modalHowTo: el('modal-howto'),
     modalCodex: el('modal-codex'),

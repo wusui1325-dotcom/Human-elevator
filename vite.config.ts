@@ -6,6 +6,13 @@ export default defineConfig({
     target: 'es2022',
     outDir: 'dist',
     assetsInlineLimit: 4096,
+    rollupOptions: {
+      output: {
+        entryFileNames: 'assets/[name]-v2-[hash].js',
+        chunkFileNames: 'assets/[name]-v2-[hash].js',
+        assetFileNames: 'assets/[name]-v2-[hash][extname]',
+      },
+    },
   },
   server: {
     port: 5173,
