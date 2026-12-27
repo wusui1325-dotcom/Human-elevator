@@ -103,7 +103,7 @@ export function spawnEntity(spec: ActiveEntitySpec, sprites: SpriteLibrary): Spa
   );
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.y = 0.012;
-  shadowMesh.visible = spec.variant !== 'door_peeker' && !spec.noShadow;
+  shadowMesh.visible = spec.variant !== 'door_peeker' && !spec.noShadow && !spec.upsideDown;
   root.add(shadowMesh);
 
   if (spec.origin === 'door_l2') {
@@ -118,6 +118,11 @@ export function spawnEntity(spec: ActiveEntitySpec, sprites: SpriteLibrary): Spa
   } else if (spec.origin === 'door_crack') {
     root.visible = true;
     root.position.set(0, 0, spec.startZ);
+  }
+  if (spec.upsideDown) {
+    spriteMesh.scale.y = -1;
+    root.position.y = 2.74;
+    spriteMesh.position.y = -planeH * 0.48;
   }
   if (spec.hiddenUntilBlackout) {
     root.visible = false;
@@ -214,6 +219,14 @@ export function animateEntity(ent: SpawnedEntity, dt: number): void {
     ent.spritePivot.rotation.z = ent.frozenTilt + (Math.random() > 0.96 ? (Math.random() - 0.5) * 0.06 : 0);
     ent.spritePivot.position.y = 0;
     ent.spritePivot.position.x = 0;
+    return;
+  }
+
+  // Upside-down ceiling crawler skittering frantically across the corridor ceiling!
+  if (s.upsideDown) {
+    ent.spritePivot.position.x = Math.sin(t * 24) * 0.14;
+    ent.spritePivot.position.y = Math.abs(Math.sin(t * 18)) * 0.05;
+    ent.spritePivot.rotation.z = Math.sin(t * 22) * 0.16;
     return;
   }
 

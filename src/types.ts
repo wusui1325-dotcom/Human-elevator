@@ -8,6 +8,7 @@ export type GamePhase =
   | 'opening'
   | 'active'
   | 'closing'
+  | 'stowaway'
   | 'jumpscare'
   | 'ending';
 
@@ -96,11 +97,18 @@ export type FloorEventType =
   | 'blackout_swap'
   | 'listen_freeze'
   | 'silent_ambush'
-  | 'fake_lobby';
+  | 'fake_lobby'
+  | 'stowaway_betrayal'
+  | 'ceiling_crawler'
+  | 'blood_fog_rush'
+  | 'bait_and_switch'
+  | 'double_mimic';
+
+export type CorridorAnomaly = 'none' | 'ceiling_crawl' | 'blood_fog' | 'wall_eyes' | 'ghost_loop';
 
 export type SilentAmbushOutcome = 'ceiling_snap' | 'peeker_flash' | 'late_survivor';
 
-export type ShaftEventType = 'none' | 'cable_drop' | 'roof_scratch' | 'subliminal_glitch';
+export type ShaftEventType = 'none' | 'cable_drop' | 'roof_scratch' | 'subliminal_glitch' | 'ceiling_peek';
 
 export interface MoodRule {
   id: string;
@@ -135,6 +143,8 @@ export interface ActiveEntitySpec {
   isStrobeStalker?: boolean;
   isListener?: boolean;
   hiddenUntilBlackout?: boolean;
+  upsideDown?: boolean;
+  isStowaway?: boolean;
 }
 
 export interface FloorPlan {
@@ -158,6 +168,9 @@ export interface FloorPlan {
   silentOutcome?: SilentAmbushOutcome;
   silentDelay?: number;
   shaftEventBefore?: ShaftEventType;
+  anomaly?: CorridorAnomaly;
+  cursedButtonText?: boolean;
+  stowawayVariant?: MimicVariant;
 }
 
 export interface EncounterRecord {

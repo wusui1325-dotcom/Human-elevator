@@ -7,6 +7,13 @@ export interface SpriteLibrary {
   monsters: Record<MonsterVariant, THREE.Texture>;
   shadowDisc: THREE.CanvasTexture;
   bloodHandprint: THREE.CanvasTexture;
+  clawLeft: THREE.Texture;
+  clawRight: THREE.Texture;
+  wallEyes: THREE.Texture;
+  ceilingFace: THREE.Texture;
+  stowawayTerror: THREE.Texture;
+  uncannySmile: THREE.Texture;
+  uncannyScream: THREE.Texture;
 }
 
 const HUMAN_FILES: Record<HumanVariant, string> = {
@@ -92,10 +99,8 @@ function makeBloodHandprint(): THREE.CanvasTexture {
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = 'rgba(132, 8, 8, 0.92)';
-  // Palm
   ctx.fillRect(20, 34, 24, 22);
   ctx.fillRect(18, 38, 28, 14);
-  // 4 fingers + thumb smeared downward
   const fingers = [
     [18, 14, 5, 22],
     [25, 8, 5, 27],
@@ -106,7 +111,6 @@ function makeBloodHandprint(): THREE.CanvasTexture {
   for (const [x, y, w, h] of fingers) {
     ctx.fillRect(x, y, w, h);
   }
-  // Darker clotted palm smears & blood drips
   ctx.fillStyle = 'rgba(72, 2, 2, 0.88)';
   ctx.fillRect(23, 38, 18, 12);
   ctx.fillStyle = 'rgba(148, 12, 10, 0.85)';
@@ -125,6 +129,16 @@ function loadPixelTex(loader: THREE.TextureLoader, file: string): THREE.Texture 
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Smooth VHS/CCTV photorealistic uncanny valley textures (dithered naturally by PSX shader!) */
+function loadUncannyTex(loader: THREE.TextureLoader, file: string): THREE.Texture {
+  const tex = loader.load(`./sprites/${file}`);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
@@ -154,5 +168,12 @@ export function buildSpriteLibrary(): SpriteLibrary {
     monsters,
     shadowDisc: makeShadowDisc(),
     bloodHandprint: makeBloodHandprint(),
+    clawLeft: loadUncannyTex(loader, 'prop_claw_left.png'),
+    clawRight: loadUncannyTex(loader, 'prop_claw_right.png'),
+    wallEyes: loadUncannyTex(loader, 'prop_wall_eyes.png'),
+    ceilingFace: loadUncannyTex(loader, 'prop_ceiling_face.png'),
+    stowawayTerror: loadUncannyTex(loader, 'prop_stowaway_terror.png'),
+    uncannySmile: loadUncannyTex(loader, 'uncanny_smile.png'),
+    uncannyScream: loadUncannyTex(loader, 'uncanny_scream.png'),
   };
 }

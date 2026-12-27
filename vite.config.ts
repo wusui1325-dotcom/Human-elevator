@@ -8,9 +8,9 @@ export default defineConfig({
     assetsInlineLimit: 4096,
     rollupOptions: {
       output: {
-        entryFileNames: 'assets/[name]-v2-[hash].js',
-        chunkFileNames: 'assets/[name]-v2-[hash].js',
-        assetFileNames: 'assets/[name]-v2-[hash][extname]',
+        entryFileNames: 'assets/[name]-v3-[hash].js',
+        chunkFileNames: 'assets/[name]-v3-[hash].js',
+        assetFileNames: 'assets/[name]-v3-[hash][extname]',
       },
     },
   },

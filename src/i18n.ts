@@ -94,6 +94,13 @@ export interface TranslationPack {
   btnHoldStill: string;
   subliminalCurses: string[];
   shaftLedGlitches: string[];
+  alertStowaway: string;
+  btnEject: string;
+  toastEjected: string;
+  toastNotHuman: string;
+  alertBloodFog: string;
+  alertCeiling: string;
+  cursedBtnLabels: string[];
   entities: Record<EntityVariant, EntityMeta>;
 }
 
@@ -365,6 +372,13 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     btnHoldStill: '別按！',
     subliminalCurses: ['別回頭', '我進來了', '開門', '這不是一樓', '死'],
     shaftLedGlitches: ['444F', '-1F', '00F', '死 F', '別回頭', 'ERR'],
+    alertStowaway: '🚨 它已經進來了！快連按 把它甩出去！',
+    btnEject: '甩出去！',
+    toastEjected: '⚡ 已將寄生偽人甩出電梯井！',
+    toastNotHuman: '✗ 那 不 是 人',
+    alertBloodFog: '🩸 血霧瀰漫…聽腳步聲判斷！',
+    alertCeiling: '▲ 抬 頭 看 天 花 板 ▲',
+    cursedBtnLabels: ['開門', '放我進來', '別關', '回頭'],
     entities: BASE_ZH_HANT_ENTITIES,
   },
   'zh-Hans': {
@@ -461,6 +475,13 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     btnHoldStill: '别按！',
     subliminalCurses: ['别回头', '我进来了', '开门', '这不是一楼', '死'],
     shaftLedGlitches: ['444F', '-1F', '00F', '死 F', '别回头', 'ERR'],
+    alertStowaway: '🚨 它已经进来了！快连按 把它甩出去！',
+    btnEject: '甩出去！',
+    toastEjected: '⚡ 已将寄生伪人甩出电梯井！',
+    toastNotHuman: '✗ 那 不 是 人',
+    alertBloodFog: '🩸 血雾弥漫…听脚步声判断！',
+    alertCeiling: '▲ 抬 头 看 天 花 板 ▲',
+    cursedBtnLabels: ['开门', '放我进来', '别关', '回头'],
     entities: BASE_ZH_HANS_ENTITIES,
   },
   en: {
@@ -557,6 +578,13 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     btnHoldStill: 'HOLD!',
     subliminalCurses: ["DON'T LOOK BACK", "I'M INSIDE", 'LET ME IN', 'NOT 1F', 'RUN'],
     shaftLedGlitches: ['444F', '-1F', '00F', 'DEAD', 'HELP', 'ERR'],
+    alertStowaway: "🚨 IT'S INSIDE THE CABIN! MASH TO EJECT!",
+    btnEject: 'EJECT!',
+    toastEjected: '⚡ STOWAWAY FLUNG INTO THE SHAFT!',
+    toastNotHuman: '✗ THAT WAS NOT HUMAN',
+    alertBloodFog: '🩸 BLOOD FOG — LISTEN FOR FOOTSTEPS!',
+    alertCeiling: '▲ LOOK AT THE CEILING ▲',
+    cursedBtnLabels: ['OPEN', 'LET ME IN', 'STAY', 'LOOK BACK'],
     entities: BASE_EN_ENTITIES,
   },
   ja: {
@@ -653,6 +681,13 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     btnHoldStill: '押すな',
     subliminalCurses: ['振り返るな', '中にいる', '開けろ', '偽の1階', '死'],
     shaftLedGlitches: ['444F', '-1F', '00F', '死 F', '助ケテ', 'ERR'],
+    alertStowaway: '🚨 中に入り込んだ！連打で弾き出せ！',
+    btnEject: '弾き出せ！',
+    toastEjected: '⚡ 偽物をシャフトへ弾き飛ばした！',
+    toastNotHuman: '✗ そ れ は 人 間 じ ゃ な い',
+    alertBloodFog: '🩸 血霧充満…足音に集中しろ！',
+    alertCeiling: '▲ 天 井 を 見 ろ ▲',
+    cursedBtnLabels: ['開ける', '入れて', '閉めるな', '後ろ'],
     entities: BASE_EN_ENTITIES,
   },
 };

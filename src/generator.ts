@@ -1,5 +1,6 @@
 import type {
   ActiveEntitySpec,
+  CorridorAnomaly,
   FloorEventType,
   FloorPlan,
   GameMode,
@@ -143,6 +144,8 @@ interface SlotSpec {
   hasBlackout?: boolean;
   jamHits?: number;
   silentOutcome?: SilentAmbushOutcome;
+  anomaly?: CorridorAnomaly;
+  cursedButtonText?: boolean;
 }
 
 /** Shuffles an array while strictly guaranteeing zero adjacent identical FloorEventType items */
@@ -192,76 +195,78 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
   // 4-ACT HORROR PACING DIRECTOR (46F..2F = 45 non-empty, non-repeating floors)
   // =========================================================================
 
-  // ACT 1: 46F..36F (11 floors) — Uncanny escalation, introduces first jam, silent ambush & strobe!
+  // ACT 1: 46F..36F (11 floors) — Uncanny escalation, first jam, strobe, ceiling crawler & bait-and-switch!
   const act1Raw: SlotSpec[] = [
     { type: 'human_pair' },
     { type: 'human', elderly: true },
-    { type: 'mixed_pair', mimicVariant: 'fake_elderly' },
+    { type: 'mixed_pair', mimicVariant: 'fake_elderly', anomaly: 'wall_eyes' },
     { type: 'human_l2' },
-    { type: 'mimic', mimicVariant: nextMimic() },
     { type: 'silent_ambush', silentOutcome: 'late_survivor' },
     { type: 'chase', doubleChase: false },
     { type: 'jammed_door', jamHits: 3, monsterVariant: nextMonster() },
-    { type: 'mixed_pair', mimicVariant: 'smiling_butcher' },
+    { type: 'bait_and_switch', monsterVariant: nextMonster() },
     { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS) },
-    { type: 'monster', monsterVariant: nextMonster() },
+    { type: 'ceiling_crawler', monsterVariant: rng.pick(['skin_crawler', 'quad_sprint', 'ceiling_drop']) },
+    { type: 'mimic', mimicVariant: nextMimic() },
   ];
 
-  // ACT 2: 35F..24F (12 floors) — Elevator rules break: Listen Freeze, Sensor Rebound, Blackout Swap!
+  // ACT 2: 35F..24F (12 floors) — Rules break: Stowaway Betrayal, Listen Freeze, Blood Fog, Sensor Rebound, Double Mimic!
   const act2Raw: SlotSpec[] = [
-    { type: 'human_trio' },
+    { type: 'human_trio', anomaly: 'ghost_loop' },
     { type: 'listen_freeze', monsterVariant: rng.pick(LISTEN_MONSTERS) },
-    { type: 'mixed_pair', mimicVariant: 'swaddled_thing' },
-    { type: 'sensor_rebound', monsterVariant: nextMonster() },
+    { type: 'stowaway_betrayal', mimicVariant: rng.pick(['bride_veil', 'swaddled_thing', 'smiling_butcher', 'kuchisake']) },
+    { type: 'sensor_rebound', monsterVariant: nextMonster(), cursedButtonText: true },
     { type: 'mimic_l2', mimicVariant: nextMimic() },
     { type: 'blackout_swap', mimicVariant: nextMimic() },
-    { type: 'human_pair' },
+    { type: 'blood_fog_rush', monsterVariant: nextMonster(), anomaly: 'blood_fog' },
     { type: 'false_chase' },
     { type: 'silent_ambush', silentOutcome: 'ceiling_snap' },
-    { type: 'mixed_trio', mimicVariant: nextMimic() },
-    { type: 'ambush_ceiling' },
+    { type: 'mixed_trio', mimicVariant: nextMimic(), anomaly: 'wall_eyes' },
+    { type: 'double_mimic', mimicVariant: nextMimic() },
     { type: 'jammed_door', jamHits: 3, monsterVariant: nextMonster() },
   ];
 
-  // ACT 3: 23F..11F (13 floors) — System betrayal: Fake 1F Lobby Mirage, Cursed L2, Strobe & Rebound!
+  // ACT 3: 23F..11F (13 floors) — System betrayal: Fake 1F Lobby Mirage, Wall Eyes, Ceiling Crawler, Blood Fog & Cursed UI!
   const act3Raw: SlotSpec[] = [
-    { type: 'human_pair' },
-    { type: 'mixed_pair', mimicVariant: 'bride_veil' },
-    { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS) },
+    { type: 'human_pair', anomaly: 'wall_eyes' },
+    { type: 'ceiling_crawler', monsterVariant: rng.pick(['skin_crawler', 'quad_sprint', 'ceiling_drop']) },
+    { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS), cursedButtonText: true },
     { type: 'zero_frame_scare' },
     { type: 'human_l2' },
     { type: 'listen_freeze', monsterVariant: rng.pick(LISTEN_MONSTERS) },
-    { type: 'mixed_trio', mimicVariant: 'corrupted_priest' },
+    { type: 'blood_fog_rush', monsterVariant: nextMonster(), anomaly: 'blood_fog' },
     { type: 'sensor_rebound', monsterVariant: nextMonster() },
-    { type: 'double_ambush' },
+    { type: 'double_ambush', anomaly: 'ghost_loop' },
     { type: 'silent_ambush', silentOutcome: 'peeker_flash' },
-    { type: 'chase', doubleChase: true },
+    { type: 'bait_and_switch', monsterVariant: nextMonster(), cursedButtonText: true },
     { type: 'blackout_swap', mimicVariant: nextMimic() },
-    // 13th slot will be fake_lobby placed deliberately in the 16F..11F window below
+    // 13th slot is fake_lobby inserted in 16F..11F below
   ];
 
-  // ACT 4: 10F..2F (9 floors) — Hellish climax: high-pressure variety every single floor!
+  // ACT 4: 10F..2F (9 floors) — Hellish Nightmare Overdrive climax: every single floor is lethal & distinct!
   const act4Raw: SlotSpec[] = [
-    { type: 'jammed_door', jamHits: 4, monsterVariant: nextMonster() },
-    { type: 'mixed_trio', mimicVariant: nextMimic() },
-    { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS) },
+    { type: 'jammed_door', jamHits: 4, monsterVariant: nextMonster(), cursedButtonText: true },
+    { type: 'stowaway_betrayal', mimicVariant: rng.pick(['skinned_face', 'centipede_mouth', 'spider_head', 'corrupted_priest']) },
+    { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS), anomaly: 'wall_eyes' },
     { type: 'sensor_rebound', monsterVariant: nextMonster() },
     { type: 'listen_freeze', monsterVariant: rng.pick(LISTEN_MONSTERS) },
-    { type: 'zero_frame_scare' },
-    { type: 'double_ambush' },
-    { type: 'silent_ambush', silentOutcome: rng.next() > 0.45 ? 'peeker_flash' : 'ceiling_snap' },
+    { type: 'ceiling_crawler', monsterVariant: rng.pick(['skin_crawler', 'quad_sprint', 'ceiling_drop']) },
+    { type: 'blood_fog_rush', monsterVariant: nextMonster(), anomaly: 'blood_fog' },
+    { type: 'double_mimic', mimicVariant: nextMimic() },
     { type: 'chase', doubleChase: true },
   ];
 
   const act1 = antiRepeatShuffle(rng, act1Raw, 'mimic');
   const act2 = antiRepeatShuffle(rng, act2Raw, act1[act1.length - 1].type);
   const act3Base = antiRepeatShuffle(rng, act3Raw, act2[act2.length - 1].type);
-  // Insert Fake 1F Lobby Mirage somewhere in the back half of Act 3 (16F..11F, indices 7..12 of Act 3)
   const fakeLobbyIdx = 7 + Math.floor(rng.next() * 5);
-  act3Base.splice(fakeLobbyIdx, 0, { type: 'fake_lobby', monsterVariant: rng.pick(['tall_shadow', 'red_floater', 'plague_butcher', 'meat_surgeon']) });
+  act3Base.splice(fakeLobbyIdx, 0, {
+    type: 'fake_lobby',
+    monsterVariant: rng.pick(['tall_shadow', 'red_floater', 'plague_butcher', 'meat_surgeon']),
+  });
   const act4 = antiRepeatShuffle(rng, act4Raw, act3Base[act3Base.length - 1].type);
 
-  const orderedSlots: SlotSpec[] = [...act1, ...act2, ...act3Base, ...act4]; // 11 + 12 + 13 + 9 = 45 floors!
+  const orderedSlots: SlotSpec[] = [...act1, ...act2, ...act3Base, ...act4];
 
   const slotMap = new Map<number, SlotSpec>();
   let sIdx = 0;
@@ -269,10 +274,10 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
     slotMap.set(f, orderedSlots[sIdx++]);
   }
 
-  // Pick 5 floors across the descent that trigger terrifying mid-shaft events BEFORE arrival!
-  const shaftCandidates = [42, 37, 31, 26, 20, 15, 9, 5];
-  const chosenShaftFloors = new Set(rng.shuffle([...shaftCandidates]).slice(0, 5));
-  const shaftTypes: ShaftEventType[] = ['cable_drop', 'roof_scratch', 'subliminal_glitch', 'cable_drop', 'roof_scratch'];
+  // Pick 7 floors across the descent that trigger terrifying mid-shaft events BEFORE arrival!
+  const shaftCandidates = [44, 40, 36, 31, 27, 22, 18, 13, 9, 5];
+  const chosenShaftFloors = new Set(rng.shuffle([...shaftCandidates]).slice(0, 7));
+  const shaftTypes: ShaftEventType[] = ['ceiling_peek', 'cable_drop', 'roof_scratch', 'subliminal_glitch', 'ceiling_peek', 'cable_drop', 'roof_scratch'];
   let shaftTypeIdx = 0;
 
   const makeHuman = (variant: HumanVariant, opts: Partial<ActiveEntitySpec> = {}): ActiveEntitySpec => ({
@@ -437,6 +442,8 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
     let fakeLobbyBreakAt: number | undefined;
     let silentOutcome: SilentAmbushOutcome | undefined;
     let silentDelay: number | undefined;
+    let anomaly: CorridorAnomaly = slot.anomaly ?? 'none';
+    let stowawayVariant: MimicVariant | undefined;
 
     switch (slot.type) {
       case 'human': {
@@ -697,6 +704,80 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         ];
         break;
       }
+      case 'stowaway_betrayal': {
+        // Walks in looking 100% like an innocent human, boards with +1 chime... then betrays you AFTER the doors shut!
+        const mv = slot.mimicVariant ?? nextMimic();
+        stowawayVariant = mv;
+        const disguise = DISGUISE_MAP[mv];
+        entities = [
+          makeHuman(disguise, {
+            startZ: -8.4,
+            speed: 2.75,
+            appearDelay: 0,
+            isStowaway: true,
+            noShadow: true, // Subtle tell for sharp-eyed players!
+          }),
+        ];
+        // Note: does NOT count toward totalPotential since it's actually a stowaway mimic!
+        potential = 0;
+        break;
+      }
+      case 'ceiling_crawler': {
+        // Crawls upside-down across the corridor ceiling directly at the player's face!
+        const mon = slot.monsterVariant ?? 'skin_crawler';
+        anomaly = 'ceiling_crawl';
+        entities = [
+          makeMonster(mon, {
+            origin: 'corridor',
+            startZ: -10.8,
+            speed: 3.15,
+            appearDelay: 0.05,
+            upsideDown: true,
+            silentSteps: true,
+          }),
+        ];
+        break;
+      }
+      case 'blood_fog_rush': {
+        // Thick crimson fog limits visibility to ~3.8m; monster bursts out of the blood wall!
+        const mon = slot.monsterVariant ?? nextMonster();
+        anomaly = 'blood_fog';
+        entities = [
+          makeMonster(mon, {
+            startZ: -9.8,
+            speed: 2.75,
+            appearDelay: 0.1,
+          }),
+        ];
+        break;
+      }
+      case 'bait_and_switch': {
+        // Friendly human boards quickly, then a hidden monster bursts from Room 404 right behind them!
+        const hv = rng.pick(HUMAN_POOL);
+        const mon = slot.monsterVariant ?? 'door_breach';
+        entities = [
+          makeHuman(hv, { laneX: -0.25, startZ: -6.8, speed: 3.1, appearDelay: 0 }),
+          makeMonster(mon === 'door_breach' ? 'door_breach' : mon, {
+            origin: 'door_r2',
+            startZ: -6.25,
+            laneX: 1.55,
+            appearDelay: 1.35,
+            speed: 3.15,
+          }),
+        ];
+        potential = 1;
+        break;
+      }
+      case 'double_mimic': {
+        // Two people walk side by side — BOTH are deceptive mimics revealing at staggered distances!
+        const mv1 = slot.mimicVariant ?? nextMimic();
+        const mv2 = nextMimic();
+        entities = [
+          makeMimic(mv1, { laneX: -0.45, startZ: -8.6, revealZ: -4.2, speed: 2.35, appearDelay: 0 }),
+          makeMimic(mv2, { laneX: 0.45, startZ: -10.2, revealZ: -2.8, speed: 2.55, appearDelay: 0.15 }),
+        ];
+        break;
+      }
       case 'mimic': {
         entities = [makeMimic(slot.mimicVariant ?? nextMimic(), { appearDelay: 0 })];
         break;
@@ -750,6 +831,9 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
       silentOutcome,
       silentDelay,
       shaftEventBefore,
+      anomaly,
+      cursedButtonText: slot.cursedButtonText,
+      stowawayVariant,
     });
     totalPotential += potential;
   }

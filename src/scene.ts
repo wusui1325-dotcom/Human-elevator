@@ -230,6 +230,13 @@ export class ElevatorScene {
   private readonly doubleHappyDecal: THREE.Mesh;
   private readonly jossPoints: THREE.Points;
   private readonly titleGhostGroup: THREE.Group;
+  private readonly doorClawLeft: THREE.Group;
+  private readonly doorClawRight: THREE.Group;
+  private readonly wallEyesGroup: THREE.Group;
+  private readonly ceilingPeekMesh: THREE.Mesh;
+  private readonly ceilingPeekMat: THREE.MeshBasicMaterial;
+  private readonly stowawayMesh: THREE.Mesh;
+  private stowawayUrgency = 0;
 
   private readonly cabinLight: THREE.PointLight;
   private readonly hallLights: THREE.PointLight[] = [];
@@ -256,6 +263,9 @@ export class ElevatorScene {
   private hatchOpen = 0;
   private blackoutOn = false;
   private emergencyLightOn = false;
+  private bloodFogOn = false;
+  private doorClawsVisible = false;
+  private ceilingPeekTimer = 0;
   private invertFlashTimer = 0;
   private panicTilt = 0;
   private targetPanicTilt = 0;
@@ -776,6 +786,90 @@ export class ElevatorScene {
     sunLight.position.set(0, 3.2, -8.5);
     this.lobbyGroup.add(sunLight);
 
+    // ---- AI-GENERATED UNCANNY PALE HANDS PRYING ELEVATOR DOORS ----
+    const clawMatL = new THREE.MeshBasicMaterial({
+      map: sprites.clawLeft,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+    const clawMatR = new THREE.MeshBasicMaterial({
+      map: sprites.clawRight,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+    this.doorClawLeft = new THREE.Group();
+    const clawPlaneL = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46), clawMatL);
+    clawPlaneL.position.set(-0.08, 0, 0.045);
+    this.doorClawLeft.add(clawPlaneL);
+    this.doorClawLeft.visible = false;
+    this.doorClawLeft.position.set(0.39, 0.14, 0.02);
+    this.leftDoor.add(this.doorClawLeft);
+
+    this.doorClawRight = new THREE.Group();
+    const clawPlaneR = new THREE.Mesh(new THREE.PlaneGeometry(0.46, 0.46), clawMatR);
+    clawPlaneR.position.set(0.08, 0, 0.045);
+    this.doorClawRight.add(clawPlaneR);
+    this.doorClawRight.visible = false;
+    this.doorClawRight.position.set(-0.39, -0.06, 0.02);
+    this.rightDoor.add(this.doorClawRight);
+
+    // ---- AI-GENERATED UNCANNY STARING HUMAN EYES ALONG CORRIDOR WALLS ----
+    this.wallEyesGroup = new THREE.Group();
+    const wallEyesMat = new THREE.MeshBasicMaterial({
+      map: sprites.wallEyes,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      opacity: 0.92,
+      fog: true,
+    });
+    const eyeStripGeo = new THREE.PlaneGeometry(1.85, 0.56);
+    for (let i = 0; i < 6; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = -2.6 - Math.floor(i / 2) * 3.1;
+      const y = 1.42 + (i % 2 === 0 ? 0.18 : -0.14);
+      const strip = new THREE.Mesh(eyeStripGeo, wallEyesMat);
+      strip.position.set(side * (hallWidth / 2 - 0.03), y, z);
+      strip.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
+      this.wallEyesGroup.add(strip);
+    }
+    this.wallEyesGroup.visible = false;
+    this.corridorGroup.add(this.wallEyesGroup);
+
+    // ---- AI-GENERATED UPSIDE-DOWN UNCANNY CEILING PEEK FACE ----
+    this.ceilingPeekMat = new THREE.MeshBasicMaterial({
+      map: sprites.ceilingFace,
+      color: 0xffffff,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+    this.ceilingPeekMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.22, 1.22), this.ceilingPeekMat);
+    // prop_ceiling_face.png is already drawn upside-down!
+    this.ceilingPeekMesh.scale.y = 1;
+    this.ceilingPeekMesh.position.set(0, 2.55, 1.12);
+    this.ceilingPeekMesh.visible = false;
+    this.scene.add(this.ceilingPeekMesh);
+
+    // ---- AI-GENERATED IN-CABIN STOWAWAY UNCANNY FIGURE ----
+    const stowawayMat = new THREE.MeshBasicMaterial({
+      map: sprites.stowawayTerror,
+      color: 0xffffff,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+    });
+    this.stowawayMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.38, 1.84), stowawayMat);
+    this.stowawayMesh.position.set(0, 1.38, 1.18);
+    this.stowawayMesh.visible = false;
+    this.scene.add(this.stowawayMesh);
+
     // ---- ENTITY LAYER ----
     this.entityLayer = new THREE.Group();
     this.scene.add(this.entityLayer);
@@ -828,6 +922,47 @@ export class ElevatorScene {
 
   public setPanicTilt(tiltRad: number): void {
     this.targetPanicTilt = this.reduceScare ? tiltRad * 0.25 : tiltRad;
+  }
+
+  public setDoorClaws(visible: boolean): void {
+    this.doorClawsVisible = visible;
+    this.doorClawLeft.visible = visible;
+    this.doorClawRight.visible = visible;
+  }
+
+  public setWallEyes(visible: boolean): void {
+    this.wallEyesGroup.visible = visible;
+  }
+
+  public setBloodFog(on: boolean): void {
+    this.bloodFogOn = on;
+    if (on) {
+      (this.scene.fog as THREE.FogExp2).color.setHex(0x240303);
+      (this.scene.fog as THREE.FogExp2).density = 0.245;
+      this.scene.background = new THREE.Color(0x1f0202);
+    } else if (!this.isLobby) {
+      const p = ZONE_PALETTES[this.currentZone];
+      (this.scene.fog as THREE.FogExp2).color.setHex(p.fogColor);
+      (this.scene.fog as THREE.FogExp2).density = p.fogDensity;
+      this.scene.background = new THREE.Color(p.fogColor);
+    }
+  }
+
+  public triggerCeilingPeek(tex: THREE.Texture, duration = 0.36): void {
+    if (this.reduceScare) return;
+    this.ceilingPeekMat.map = tex;
+    this.ceilingPeekMat.needsUpdate = true;
+    this.ceilingPeekTimer = duration;
+    this.ceilingPeekMesh.visible = true;
+  }
+
+  public setStowawayVisible(visible: boolean, urgency = 0): void {
+    this.stowawayMesh.visible = visible;
+    this.stowawayUrgency = urgency;
+    if (!visible) {
+      this.stowawayMesh.position.set(0, 1.38, 1.18);
+      this.stowawayMesh.rotation.z = 0;
+    }
   }
 
   public setDoorL2Cursed(cursed: boolean): void {
@@ -1054,6 +1189,47 @@ export class ElevatorScene {
       const pulse = 0.45 + 0.55 * Math.abs(Math.sin(this.flickerPhase * 9.5));
       this.cabinLight.color.setHex(0xff1a12);
       this.cabinLight.intensity = 6.5 * pulse;
+    }
+
+    if (this.doorClawsVisible) {
+      this.doorClawLeft.position.y = 0.08 + (Math.random() - 0.5) * 0.035;
+      this.doorClawRight.position.y = -0.14 + (Math.random() - 0.5) * 0.035;
+      this.doorClawLeft.rotation.z = (Math.random() - 0.5) * 0.14;
+      this.doorClawRight.rotation.z = (Math.random() - 0.5) * 0.14;
+    }
+
+    if (this.wallEyesGroup.visible) {
+      this.wallEyesGroup.children.forEach((pair, idx) => {
+        pair.visible = Math.sin(this.flickerPhase * (3.2 + (idx % 5) * 0.9) + idx * 1.7) > -0.78;
+      });
+    }
+
+    if (this.ceilingPeekTimer > 0) {
+      this.ceilingPeekTimer = Math.max(0, this.ceilingPeekTimer - dt);
+      const t = this.ceilingPeekTimer / 0.36;
+      // Snaps down from top edge of cabin frame then yanks back up!
+      const drop = Math.sin(Math.min(1, (1 - t) * 1.35) * Math.PI);
+      this.ceilingPeekMesh.position.y = 2.68 - drop * 0.68;
+      this.ceilingPeekMesh.position.x = (Math.random() - 0.5) * 0.08;
+      this.ceilingPeekMesh.rotation.z = (Math.random() - 0.5) * 0.16;
+      if (this.ceilingPeekTimer === 0) {
+        this.ceilingPeekMesh.visible = false;
+      }
+    }
+
+    if (this.stowawayMesh.visible) {
+      const u = Math.max(0, Math.min(1, this.stowawayUrgency));
+      const jit = this.reduceScare ? 0.012 : 0.038 + u * 0.055;
+      this.stowawayMesh.position.set(
+        (Math.random() - 0.5) * jit * 2.2,
+        1.38 + (Math.random() - 0.5) * jit * 1.4,
+        1.14 + u * 0.42
+      );
+      this.stowawayMesh.rotation.z = (Math.random() - 0.5) * (0.08 + u * 0.14);
+    }
+
+    if (this.bloodFogOn && !this.isLobby) {
+      (this.scene.fog as THREE.FogExp2).density = 0.235 + Math.sin(this.swayTime * 2.4) * 0.025;
     }
 
     this.invertFlashTimer = Math.max(0, this.invertFlashTimer - dt);

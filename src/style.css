@@ -1169,3 +1169,105 @@ body {
   75% { transform: translate(-1px, -2px); }
   100% { transform: translate(1px, 2px); }
 }
+
+/* ---------- HEARTBEAT BLOOD-VEIN VIGNETTE ---------- */
+.heartbeat-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 50%, transparent 48%, rgba(155, 8, 6, 0.55) 84%, rgba(65, 0, 0, 0.92) 100%);
+  transition: opacity 0.14s ease-out;
+}
+
+.heartbeat-vignette.is-beat {
+  opacity: 0.95;
+}
+
+.close-btn.is-cursed-lie {
+  color: #ff4a3a !important;
+  text-shadow: 0 0 10px rgba(255, 30, 20, 0.85);
+}
+
+/* ---------- FULL-SCREEN UNCANNY VALLEY JUMPSCARE OVERLAY ---------- */
+.jumpscare-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 48%, rgba(6, 0, 0, 0.86) 0%, #000000 72%);
+  overflow: hidden;
+}
+
+.jumpscare-img {
+  width: min(105vw, 105vh);
+  height: min(105vw, 105vh);
+  object-fit: contain;
+  filter: contrast(1.28) brightness(1.06) saturate(0.85) drop-shadow(0 0 42px rgba(255, 22, 18, 0.45));
+  will-change: transform, filter;
+}
+
+.jumpscare-overlay.is-violent .jumpscare-img {
+  animation: uncannyLunge 0.14s steps(2, end) infinite, uncannyZoom 0.95s cubic-bezier(0.12, 0.92, 0.25, 1) forwards;
+}
+
+.jumpscare-overlay.is-flash .jumpscare-img {
+  animation: uncannyFlashJitter 0.08s steps(2, end) infinite;
+}
+
+@keyframes uncannyZoom {
+  0% {
+    transform: scale(0.76);
+  }
+  18% {
+    transform: scale(1.16);
+  }
+  55% {
+    transform: scale(1.26);
+  }
+  100% {
+    transform: scale(1.38);
+  }
+}
+
+@keyframes uncannyLunge {
+  0% {
+    filter: contrast(1.45) brightness(1.2) drop-shadow(8px 0 0 rgba(255, 0, 0, 0.7)) drop-shadow(-8px 0 0 rgba(0, 255, 220, 0.55));
+    margin-left: -14px;
+    margin-top: 8px;
+  }
+  33% {
+    filter: contrast(1.8) brightness(0.92) invert(0.12) drop-shadow(-10px 4px 0 rgba(255, 10, 10, 0.8));
+    margin-left: 16px;
+    margin-top: -12px;
+  }
+  66% {
+    filter: contrast(1.55) brightness(1.32) drop-shadow(6px -6px 0 rgba(255, 0, 0, 0.75));
+    margin-left: -10px;
+    margin-top: -8px;
+  }
+  100% {
+    filter: contrast(1.35) brightness(1.05);
+    margin-left: 12px;
+    margin-top: 10px;
+  }
+}
+
+@keyframes uncannyFlashJitter {
+  0% {
+    transform: scale(1.12) rotate(-2deg);
+    filter: contrast(1.75) brightness(1.25) saturate(0.6);
+  }
+  50% {
+    transform: scale(1.24) rotate(2.5deg);
+    filter: contrast(2.1) brightness(1.0) invert(0.95);
+  }
+  100% {
+    transform: scale(1.18) rotate(-1deg);
+    filter: contrast(1.6) brightness(1.15);
+  }
+}
