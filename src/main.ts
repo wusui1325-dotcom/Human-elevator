@@ -1,5 +1,12 @@
 import { ElevatorAudio } from './audio';
-import { animateEntity, applyEntityZoneTint, applyMimicReveal, spawnEntity, type SpawnedEntity } from './entities';
+import {
+  animateEntity,
+  applyEntityZoneTint,
+  applyMimicReveal,
+  snapStrobePose,
+  spawnEntity,
+  type SpawnedEntity,
+} from './entities';
 import { generateRun, isBlueToneHuman, isSuitPassenger } from './generator';
 import { HUMAN_IDS, MIMIC_IDS, MONSTER_IDS, TRANSLATIONS } from './i18n';
 import { generateRandomSeed, getDailySeed } from './rng';
@@ -54,6 +61,24 @@ class HumanElevatorApp {
   private blackoutDone = false;
   private blackoutTimer = 0;
   private frameZeroFired = false;
+
+  // New horror mechanic states
+  private jamRemaining = 0;
+  private isDoorJammed = false;
+  private reboundDone = false;
+  private strobePhaseTimer = 0;
+  private strobeDark = false;
+  private listenRemaining = 0;
+  private listenProvoked = false;
+  private listenCleared = false;
+  private listenBreathCooldown = 0;
+  private fakeLobbyBroken = false;
+  private silentAmbushFired = false;
+  private shaftEventFired = false;
+  private shaftScratch2Timer = -1;
+  private jumpscarePulse2Fired = false;
+  private breachSpawned?: SpawnedEntity;
+
   private runElapsedSec = 0;
   private savedCount = 0;
   private blockedThreats = 0;
@@ -65,6 +90,7 @@ class HumanElevatorApp {
   private moodMimicsBoarded = 0;
   private heartbeatCooldown = 0;
   private toastTimeout: number | null = null;
+  private subliminalTimeout: number | null = null;
   private breachEntity?: ActiveEntitySpec;
   private records: EncounterRecord[] = [];
   private spawned: SpawnedEntity[] = [];
@@ -102,7 +128,10 @@ class HumanElevatorApp {
     muteLabel: el('mute-label'),
     langSelect: el<HTMLSelectElement>('lang-select'),
     toast: el('toast-banner'),
+    horrorAlert: el('horror-alert-banner'),
     breachFlash: el('breach-flash'),
+    subliminalFlash: el('subliminal-flash'),
+    subliminalText: el('subliminal-text'),
     modePreviewNote: el('mode-preview-note'),
     modalHowTo: el('modal-howto'),
     modalCodex: el('modal-codex'),
@@ -234,7 +263,7 @@ class HumanElevatorApp {
           e.preventDefault();
           this.audio.unlock();
           this.startRun();
-        } else if (this.phase === 'active' || this.phase === 'opening') {
+        } else if (this.phase === 'active' || this.phase === 'opening' || (this.phase === 'closing' && this.isDoorJammed)) {
           e.preventDefault();
           this.audio.unlock();
           this.handleCloseInput();
@@ -422,6 +451,52 @@ class HumanElevatorApp {
     }, ms);
   }
 
+  private showHorrorAlert(msg: string | null, style: 'danger' | 'listen' | 'safe' = 'danger'): void {
+    if (!msg) {
+      this.dom.horrorAlert.classList.add('hidden');
+      return;
+    }
+    this.dom.horrorAlert.textContent = msg;
+    this.dom.horrorAlert.className = `horror-alert-banner${style === 'listen' ? ' is-listen' : style === 'safe' ? ' is-safe' : ''}`;
+  }
+
+  private triggerSubliminalFlash(customText?: string, durationMs = 75): void {
+    if (this.save.reduceScare) return;
+    if (this.subliminalTimeout !== null) {
+      window.clearTimeout(this.subliminalTimeout);
+    }
+    const curses = this.t().subliminalCurses;
+    this.dom.subliminalText.textContent = customText ?? curses[Math.floor(Math.random() * curses.length)];
+    this.dom.subliminalFlash.classList.remove('hidden');
+    this.subliminalTimeout = window.setTimeout(() => {
+      this.dom.subliminalFlash.classList.add('hidden');
+      this.subliminalTimeout = null;
+    }, durationMs);
+  }
+
+  private resetFloorHorrorStates(): void {
+    this.jamRemaining = 0;
+    this.isDoorJammed = false;
+    this.reboundDone = false;
+    this.strobePhaseTimer = 0;
+    this.strobeDark = false;
+    this.listenRemaining = 0;
+    this.listenProvoked = false;
+    this.listenCleared = false;
+    this.listenBreathCooldown = 0;
+    this.fakeLobbyBroken = false;
+    this.silentAmbushFired = false;
+    this.blackoutDone = false;
+    this.blackoutTimer = 0;
+    this.frameZeroFired = false;
+    this.breachSpawned = undefined;
+    this.jumpscarePulse2Fired = false;
+    this.audio.setDeadSilence(false);
+    this.view.setEmergencyLight(false);
+    this.view.setPanicTilt(0);
+    this.showHorrorAlert(null);
+  }
+
   private startRun(forcedSeed?: string): void {
     this.seed = forcedSeed ?? (this.mode === 'daily' || this.mode === 'mood' ? getDailySeed() : generateRandomSeed());
     const gen = generateRun(this.seed, this.mode);
@@ -441,6 +516,9 @@ class HumanElevatorApp {
     this.runElapsedSec = 0;
     this.records = [];
     this.breachEntity = undefined;
+    this.shaftEventFired = false;
+    this.shaftScratch2Timer = -1;
+    this.resetFloorHorrorStates();
     this.clearFloorEntities();
 
     // Update UI visibility
@@ -450,6 +528,7 @@ class HumanElevatorApp {
     this.dom.hudFloorBadge.classList.remove('hidden');
     this.dom.btnRulesIngame.classList.remove('hidden');
     this.dom.breachFlash.classList.remove('is-active');
+    this.dom.subliminalFlash.classList.add('hidden');
 
     this.dom.hudRescuedNum.textContent = '0';
     this.dom.hudRescuedMax.textContent = String(this.totalPotential);
@@ -474,12 +553,9 @@ class HumanElevatorApp {
     this.doorProgress = 0;
     this.view.setDoorOpenProgress(0);
     this.phantomSlamTimer = -1;
-    this.blackoutDone = false;
-    this.blackoutTimer = 0;
-    this.frameZeroFired = false;
     this.updateFloorUI(50, true);
 
-    // Begin descending smoothly from 50F straight to 49F (zero empty floors!)
+    // Begin descending smoothly from 50F straight to 49F
     this.floorIdx = 1;
     this.phase = 'descending';
     this.descendTimer = 0.55;
@@ -490,6 +566,7 @@ class HumanElevatorApp {
 
   private returnToTitle(): void {
     this.phase = 'title';
+    this.resetFloorHorrorStates();
     this.clearFloorEntities();
     this.audio.setMoving(false);
     this.view.setDescendVibration(0);
@@ -501,6 +578,7 @@ class HumanElevatorApp {
     this.doorProgress = 0.36;
     this.view.setDoorOpenProgress(0.36);
     this.dom.breachFlash.classList.remove('is-active');
+    this.dom.subliminalFlash.classList.add('hidden');
 
     this.dom.screenEnding.classList.add('hidden');
     this.dom.hudControls.classList.add('hidden');
@@ -533,9 +611,17 @@ class HumanElevatorApp {
   private updateCloseButtonUI(): void {
     const tr = this.t();
     const btn = this.dom.btnClose;
-    btn.classList.remove('is-ready', 'is-locked');
+    btn.classList.remove('is-ready', 'is-locked', 'is-jammed', 'is-hold-still');
 
-    if (this.phase === 'active') {
+    if (this.phase === 'closing' && this.isDoorJammed) {
+      btn.classList.add('is-jammed');
+      this.dom.btnCloseLabel.textContent = `${tr.btnJamMash} (${this.jamRemaining})`;
+      this.view.setButtonGlow('jammed');
+    } else if (this.phase === 'active' && this.listenRemaining > 0 && !this.listenProvoked) {
+      btn.classList.add('is-hold-still');
+      this.dom.btnCloseLabel.textContent = tr.btnHoldStill;
+      this.view.setButtonGlow('listen');
+    } else if (this.phase === 'active') {
       btn.classList.add('is-ready');
       this.dom.btnCloseLabel.textContent = tr.btnCloseDoor;
       this.view.setButtonGlow('ready');
@@ -566,26 +652,71 @@ class HumanElevatorApp {
       return;
     }
 
+    // MASH TO FORCE JAMMED DOOR SHUT!
+    if (this.phase === 'closing' && this.isDoorJammed) {
+      this.jamRemaining = Math.max(0, this.jamRemaining - 1);
+      this.audio.playJamForceHit();
+      this.view.triggerShake(0.32);
+      this.doorProgress = Math.max(0.08, this.doorProgress - 0.14);
+      this.view.setDoorOpenProgress(this.doorProgress);
+      this.dom.btnClose.classList.add('is-pressed');
+      window.setTimeout(() => this.dom.btnClose.classList.remove('is-pressed'), 90);
+
+      if (this.jamRemaining <= 0) {
+        this.isDoorJammed = false;
+        this.view.setEmergencyLight(false);
+        this.showHorrorAlert(null);
+        this.audio.playDoorSlide(false);
+        this.phaseTimer = (1 - this.doorProgress) * DOOR_CLOSE_DURATION;
+      }
+      this.updateCloseButtonUI();
+      return;
+    }
+
     if (this.phase !== 'active') return;
+
+    // ACOUSTIC LISTENER TRAP: pressing Close while it's listening provokes an instant hyper-lunge!
+    if (this.listenRemaining > 0 && !this.listenProvoked) {
+      this.listenProvoked = true;
+      this.listenRemaining = 0;
+      this.audio.setDeadSilence(false);
+      this.audio.playFrameZeroSting();
+      this.view.triggerShake(0.85);
+      this.view.triggerRedAlert(0.8);
+      this.view.triggerInvertFlash(0.075);
+      this.showHorrorAlert(null);
+      for (const ent of this.spawned) {
+        if (ent.spec.isListener) {
+          ent.listenerTriggered = true;
+          ent.spec.speed = 5.95; // Terrifying razor-thin race against the closing door!
+        }
+      }
+    }
 
     this.audio.playButtonClick(false);
     this.audio.playDoorSlide(false);
     this.dom.btnClose.classList.add('is-pressed');
     window.setTimeout(() => this.dom.btnClose.classList.remove('is-pressed'), 120);
 
+    const plan = this.floors[this.floorIdx];
     this.phase = 'closing';
     this.phaseTimer = 0;
+    if (plan?.jamHits && plan.jamHits > 0 && !this.isDoorJammed) {
+      this.jamRemaining = plan.jamHits;
+    }
     this.updateCloseButtonUI();
   }
 
   private arriveAtCurrentFloor(): void {
     const plan = this.floors[this.floorIdx];
     this.view.setDescendVibration(0);
+    this.view.setEmergencyLight(false);
     this.audio.setMoving(false);
-    this.updateFloorUI(plan.floor, false);
+    this.resetFloorHorrorStates();
 
     if (plan.floor === 1) {
-      // Reached lobby!
+      // Reached REAL 1F lobby!
+      this.updateFloorUI(1, false);
       this.view.setLobbyMode();
       this.audio.playChime(true);
       this.phase = 'opening';
@@ -595,16 +726,35 @@ class HumanElevatorApp {
       return;
     }
 
-    this.view.setZone(plan.zone);
-    this.view.setBlackout(false);
-    this.audio.setZoneAmbience(plan.zone);
-    this.audio.playChime(false);
+    // FAKE 1F LOBBY MIRAGE! Pretends to arrive at sunlit 1F!
+    if (plan.isFakeLobby) {
+      this.updateFloorUI(1, false);
+      this.view.setLobbyMode();
+      this.audio.playChime(true);
+    } else {
+      this.updateFloorUI(plan.floor, false);
+      this.view.setZone(plan.zone);
+      this.view.setBlackout(false);
+      this.audio.setZoneAmbience(plan.zone);
+      this.audio.playChime(false);
+    }
 
-    // Spawn floor entities hidden or at far corridor while door slides open
+    // Dead silence on silent_ambush or listen_freeze floors!
+    if (plan.type === 'silent_ambush' || plan.isListenFloor) {
+      this.audio.setDeadSilence(true);
+    }
+
+    if (plan.isListenFloor) {
+      this.listenRemaining = plan.listenDuration ?? 2.4;
+      this.listenBreathCooldown = 0.25;
+    }
+
+    if (plan.isStrobeFloor) {
+      this.strobePhaseTimer = 0.62;
+      this.strobeDark = false;
+    }
+
     this.clearFloorEntities();
-    this.blackoutDone = false;
-    this.blackoutTimer = 0;
-    this.frameZeroFired = false;
 
     const hasCursedL2 = plan.entities.some((e) => e.origin === 'door_l2' && e.isCursedL2);
     this.view.setDoorL2Cursed(hasCursedL2);
@@ -650,22 +800,25 @@ class HumanElevatorApp {
         if (!ent.hasBreached) {
           blockedThreat = true;
           this.blockedThreats++;
-          if (ent.root.position.z > -4.6) {
+          if (ent.root.position.z > -4.6 && !this.listenCleared) {
             nearDoorThreat = true;
           }
-          if (ent.revealApplied) {
+          if (ent.revealApplied || ent.spec.category === 'monster') {
             this.discover(ent.spec.variant);
           }
         }
       }
     }
 
+    this.resetFloorHorrorStates();
+
     if (nearDoorThreat) {
       // Violent metallic door slam & dent + fresh bloody handprint left on interior steel doors!
       this.audio.playDoorBang(3);
+      this.audio.playTinnitus(1.1);
       this.view.triggerDoorImpact(1.0, true);
       this.phantomSlamTimer = -1;
-    } else if (blockedThreat && Math.random() < 0.45) {
+    } else if (blockedThreat && Math.random() < 0.48) {
       // Creepy delayed phantom slam AFTER the doors shut during descent!
       this.phantomSlamTimer = 0.24 + Math.random() * 0.22;
     } else {
@@ -692,8 +845,15 @@ class HumanElevatorApp {
 
     // Advance downward
     this.floorIdx++;
+    const nextPlan = this.floors[this.floorIdx];
+    const hasShaftEvent = nextPlan?.shaftEventBefore && nextPlan.shaftEventBefore !== 'none';
+    this.shaftEventFired = false;
+    this.shaftScratch2Timer = -1;
+
     this.phase = 'descending';
-    this.descendTimer = FLOOR_STEP_DURATION + (this.phantomSlamTimer > 0 ? 0.38 : 0);
+    this.descendTimer = hasShaftEvent
+      ? 1.55
+      : FLOOR_STEP_DURATION + (this.phantomSlamTimer > 0 ? 0.38 : 0);
     this.view.setDescendVibration(1);
     this.audio.setMoving(true);
     this.updateCloseButtonUI();
@@ -710,10 +870,15 @@ class HumanElevatorApp {
   private triggerBreach(ent: SpawnedEntity): void {
     ent.hasBreached = true;
     this.breachEntity = ent.spec;
+    this.breachSpawned = ent;
+    this.jumpscarePulse2Fired = false;
     this.discover(ent.spec.variant);
     if (ent.spec.category === 'mimic') {
       applyMimicReveal(ent, this.sprites);
     }
+    this.showHorrorAlert(null);
+    this.audio.setDeadSilence(false);
+
     // Snap horror pixel billboard right inside the cabin facing camera
     ent.root.visible = true;
     ent.root.rotation.y = 0;
@@ -722,23 +887,29 @@ class HumanElevatorApp {
       v === 'door_peeker'
         ? 0.08
         : v === 'quad_sprint' || v === 'skin_crawler'
-          ? 0.52
-          : v === 'giant_eye'
-            ? 0.34
-            : v === 'tall_shadow' || v === 'chaser_brute' || v === 'pyramid_cage' || v === 'plague_butcher'
-              ? -0.34
-              : -0.14;
-    ent.root.position.set(0, breachY, 0.92);
+          ? 0.45
+          : v === 'ceiling_drop'
+            ? 0.42
+            : v === 'giant_eye'
+              ? 0.34
+              : v === 'tall_shadow' || v === 'chaser_brute' || v === 'pyramid_cage' || v === 'plague_butcher'
+                ? -0.34
+                : -0.14;
+    ent.root.position.set(0, breachY, 0.96);
     ent.spritePivot.position.set(0, 0, 0);
     ent.spritePivot.rotation.set(0, 0, 0);
     this.view.setBlackout(false);
+    this.view.setEmergencyLight(true);
     this.view.entityLayer.add(ent.root);
 
     this.phase = 'jumpscare';
     this.phaseTimer = 0;
     this.audio.playBreachSting();
-    this.view.triggerShake(1.0);
+    this.audio.playTinnitus(1.8);
+    this.view.triggerShake(1.15);
     this.view.triggerRedAlert(1.0);
+    this.view.triggerInvertFlash(0.08);
+    this.triggerSubliminalFlash(undefined, 85);
     if (!this.save.reduceScare) {
       this.dom.breachFlash.classList.add('is-active');
     }
@@ -747,6 +918,7 @@ class HumanElevatorApp {
 
   private finishRun(ending: EndingType): void {
     this.phase = 'ending';
+    this.resetFloorHorrorStates();
     this.audio.setMoving(false);
     this.view.setDescendVibration(0);
     this.view.setBlackout(false);
@@ -754,6 +926,7 @@ class HumanElevatorApp {
     this.dom.hudMoodCard.classList.add('hidden');
     this.dom.btnRulesIngame.classList.add('hidden');
     this.dom.breachFlash.classList.remove('is-active');
+    this.dom.subliminalFlash.classList.add('hidden');
 
     const floorReached = this.floors[Math.min(this.floorIdx, this.floors.length - 1)]?.floor ?? 1;
 
@@ -917,15 +1090,48 @@ class HumanElevatorApp {
         }
       }
 
+      // MID-SHAFT HAUNTING EVENTS BETWEEN FLOORS!
+      if (plan?.shaftEventBefore && plan.shaftEventBefore !== 'none' && !this.shaftEventFired && this.descendTimer < 1.15) {
+        this.shaftEventFired = true;
+        const glitches = this.t().shaftLedGlitches;
+        if (plan.shaftEventBefore === 'cable_drop') {
+          this.view.setEmergencyLight(true);
+          this.view.setPanicTilt(0.06);
+          this.view.triggerShake(0.95);
+          this.view.triggerRedAlert(0.55);
+          this.audio.playCableDrop();
+          this.view.updateLedDisplay(plan.floor, true, glitches[glitches.length - 1]);
+        } else if (plan.shaftEventBefore === 'roof_scratch') {
+          this.view.setEmergencyLight(true);
+          this.audio.playCabinScratch(-0.92);
+          this.shaftScratch2Timer = 0.42;
+          this.view.triggerShake(0.28);
+          this.view.updateLedDisplay(plan.floor, true, glitches[4] ?? '444F');
+        } else if (plan.shaftEventBefore === 'subliminal_glitch') {
+          this.audio.playSubliminalSnap();
+          this.view.triggerInvertFlash(0.075);
+          this.triggerSubliminalFlash(undefined, 85);
+          this.view.updateLedDisplay(plan.floor, true, glitches[3] ?? '死 F');
+        }
+      }
+
+      if (this.shaftScratch2Timer > 0) {
+        this.shaftScratch2Timer -= dt;
+        if (this.shaftScratch2Timer <= 0) {
+          this.shaftScratch2Timer = -1;
+          this.audio.playCabinScratch(0.92);
+          this.view.triggerDoorImpact(0.6, false);
+        }
+      }
+
       if (this.descendTimer <= 0) {
         if (!plan) {
           this.finishRun('escaped');
           return;
         }
         this.audio.playFloorTick();
-        // Occasional eerie LED anomaly flash (44F / 死F / -1F / 00F)
-        if (plan.floor > 2 && plan.floor < 44 && Math.random() < 0.14) {
-          const anomalies = ['444F', '-1F', '00F', '死 F', 'ERR'];
+        const anomalies = this.t().shaftLedGlitches;
+        if (plan.floor > 2 && plan.floor < 44 && !plan.isFakeLobby && Math.random() < 0.16) {
           this.view.updateLedDisplay(plan.floor, true, anomalies[Math.floor(Math.random() * anomalies.length)]);
           this.audio.playBlackoutSnap(false);
         } else {
@@ -945,32 +1151,35 @@ class HumanElevatorApp {
     if (this.phase === 'opening') {
       this.runElapsedSec += dt;
       this.phaseTimer += dt;
-      const isLobby = plan?.floor === 1;
-      const dur = isLobby ? 1.15 : DOOR_OPEN_DURATION;
+      const isRealLobby = plan?.floor === 1;
+      const dur = isRealLobby || plan?.isFakeLobby ? 1.05 : DOOR_OPEN_DURATION;
       this.doorProgress = Math.min(1, this.phaseTimer / dur);
       this.view.setDoorOpenProgress(this.doorProgress);
 
       // 0-FRAME STARTUP TERROR! Fires the exact instant steel doors crack open!
-      if (!this.frameZeroFired && this.doorProgress > 0.08 && !isLobby) {
+      if (!this.frameZeroFired && this.doorProgress > 0.08 && !isRealLobby && !plan?.isFakeLobby) {
         this.frameZeroFired = true;
         const fzEnt = this.spawned.find((e) => e.spec.isFrameZero);
         if (fzEnt) {
           this.audio.playFrameZeroSting();
           this.view.triggerShake(fzEnt.spec.variant === 'door_peeker' ? 0.85 : 0.45);
           this.view.triggerRedAlert(fzEnt.spec.variant === 'door_peeker' ? 0.65 : 0.3);
+          if (fzEnt.spec.variant === 'door_peeker') {
+            this.view.triggerInvertFlash(0.06);
+          }
         }
       }
 
-      // Animate 0-frame door-peeker shaking inside the gap WHILE doors slide open!
+      // Animate 0-frame door-peeker or acoustic listener visible inside the gap WHILE doors slide open!
       for (const ent of this.spawned) {
-        if (ent.spec.variant === 'door_peeker') {
+        if (ent.spec.variant === 'door_peeker' || ent.spec.isListener) {
           ent.elapsed += dt;
           animateEntity(ent, dt);
         }
       }
 
       if (this.doorProgress >= 1) {
-        if (isLobby) {
+        if (isRealLobby) {
           this.phaseTimer = 0;
           if (this.mode === 'mood') {
             this.finishRun(this.moodMimicsBoarded > 0 ? 'mood_chaos' : 'mood_master');
@@ -981,7 +1190,11 @@ class HumanElevatorApp {
         }
         this.phase = 'active';
         this.stopElapsed = 0;
-        this.audio.playLatchUnlock();
+        if (plan?.isListenFloor) {
+          this.showHorrorAlert(this.t().alertListenHold, 'listen');
+        } else {
+          this.audio.playLatchUnlock();
+        }
         this.updateCloseButtonUI();
       }
       return;
@@ -992,15 +1205,104 @@ class HumanElevatorApp {
       this.stopElapsed += dt;
       this.heartbeatCooldown = Math.max(0, this.heartbeatCooldown - dt);
 
-      // Blackout strobe rush! Lights snap dead, entity teleports +2.8m closer, lights snap back ON!
+      // 1) FAKE 1F LOBBY SHATTER! Warm sunlit lobby violently tears into crimson hell!
+      if (plan?.isFakeLobby && !this.fakeLobbyBroken && this.stopElapsed >= (plan.fakeLobbyBreakAt ?? 0.85)) {
+        this.fakeLobbyBroken = true;
+        this.view.setZone(3);
+        this.view.setEmergencyLight(true);
+        this.view.triggerShake(1.0);
+        this.view.triggerRedAlert(0.95);
+        this.view.triggerInvertFlash(0.11);
+        this.audio.playFakeLobbyShatter();
+        this.audio.playTinnitus(1.4);
+        this.triggerSubliminalFlash(this.t().alertFakeLobby, 140);
+        this.updateFloorUI(plan.floor, false);
+        this.view.updateLedDisplay(plan.floor, false, this.t().shaftLedGlitches[3] ?? '死 F');
+        this.showHorrorAlert(this.t().alertFakeLobby, 'danger');
+        for (const ent of this.spawned) {
+          ent.root.visible = true;
+          applyEntityZoneTint(ent, 3);
+        }
+      }
+
+      // 2) SILENT AMBUSH REVEAL (after suffocating silence!)
+      if (plan?.type === 'silent_ambush' && !this.silentAmbushFired && this.stopElapsed >= (plan.silentDelay ?? 1.45)) {
+        this.silentAmbushFired = true;
+        this.audio.setDeadSilence(false);
+        if (plan.silentOutcome === 'peeker_flash') {
+          this.view.setBlackout(true);
+          this.blackoutTimer = 0.14;
+          this.audio.playBlackoutSnap(false);
+          for (const ent of this.spawned) {
+            ent.root.visible = true;
+          }
+        }
+      }
+
+      // 3) WEEPING-ANGEL STROBE STALKER (dead-still when lit, teleports +2.45m closer every dark blink!)
+      if (plan?.isStrobeFloor) {
+        this.strobePhaseTimer -= dt;
+        if (this.strobePhaseTimer <= 0) {
+          this.strobeDark = !this.strobeDark;
+          if (this.strobeDark) {
+            this.strobePhaseTimer = 0.22;
+            this.view.setBlackout(true);
+            this.audio.playBlackoutSnap(false);
+            this.audio.playStrobeShift();
+            for (const ent of this.spawned) {
+              if (!ent.hasBreached && ent.spec.isStrobeStalker) {
+                ent.root.position.z += 2.45;
+                snapStrobePose(ent);
+              }
+            }
+          } else {
+            this.strobePhaseTimer = 0.66;
+            this.view.setBlackout(false);
+            this.audio.playBlackoutSnap(true);
+            this.view.triggerShake(0.32);
+          }
+        }
+      }
+
+      // 4) ACOUSTIC LISTENER COUNTDOWN (hold nerve until it drifts away!)
+      if (plan?.isListenFloor && !this.listenProvoked) {
+        if (this.listenRemaining > 0) {
+          this.listenRemaining -= dt;
+          this.listenBreathCooldown -= dt;
+          if (this.listenBreathCooldown <= 0) {
+            this.audio.playListenBreath((Math.random() - 0.5) * 0.7);
+            this.listenBreathCooldown = 0.95;
+          }
+          if (this.listenRemaining <= 0) {
+            this.listenRemaining = 0;
+            this.listenCleared = true;
+            this.audio.setDeadSilence(false);
+            this.audio.playLatchUnlock();
+            this.showHorrorAlert(this.t().alertListenSafe, 'safe');
+            this.updateCloseButtonUI();
+          }
+        } else if (this.listenCleared) {
+          for (const ent of this.spawned) {
+            if (ent.spec.isListener) {
+              ent.root.position.z -= dt * 4.2;
+              if (ent.root.position.z < -12) {
+                ent.root.visible = false;
+              }
+            }
+          }
+        }
+      }
+
+      // 5) BLACKOUT RUSH / BLACKOUT SWAP! Lights snap dead, entity teleports +2.9m closer & reveals!
       if (plan?.hasBlackout && !this.blackoutDone && this.stopElapsed >= (plan.blackoutAt ?? 0.72)) {
         this.blackoutDone = true;
         this.blackoutTimer = 0.28;
         this.view.setBlackout(true);
         this.audio.playBlackoutSnap(false);
+        this.audio.playStrobeShift();
         for (const ent of this.spawned) {
-          if (ent.spec.category !== 'human' && !ent.hasBreached && ent.root.position.z < -3.6) {
-            ent.root.position.z = Math.min(-2.1, ent.root.position.z + 2.85);
+          if (ent.spec.category !== 'human' && !ent.hasBreached && ent.root.position.z < -2.6) {
+            ent.root.position.z = Math.min(-2.0, ent.root.position.z + 2.95);
             if (ent.spec.category === 'mimic' && !ent.revealApplied) {
               applyMimicReveal(ent, this.sprites);
             }
@@ -1012,7 +1314,12 @@ class HumanElevatorApp {
         if (this.blackoutTimer <= 0) {
           this.view.setBlackout(false);
           this.audio.playBlackoutSnap(true);
-          this.view.triggerShake(0.45);
+          this.view.triggerShake(0.5);
+          if (plan?.type === 'silent_ambush' && plan.silentOutcome === 'peeker_flash') {
+            this.audio.playFrameZeroSting();
+            this.view.triggerInvertFlash(0.08);
+            this.view.triggerRedAlert(0.75);
+          }
         }
       }
 
@@ -1020,6 +1327,9 @@ class HumanElevatorApp {
 
       for (const ent of this.spawned) {
         if (!ent.active || ent.hasCountedSaved || ent.hasBreached) continue;
+        if (plan?.isFakeLobby && !this.fakeLobbyBroken) continue;
+        if (plan?.type === 'silent_ambush' && plan.silentOutcome === 'peeker_flash' && !this.silentAmbushFired) continue;
+
         ent.elapsed += dt;
         const s = ent.spec;
 
@@ -1065,12 +1375,16 @@ class HumanElevatorApp {
           if (!ent.hatchTriggered) {
             ent.hatchTriggered = true;
             this.audio.playAmbushSlam();
-            this.view.triggerShake(0.52);
+            this.view.triggerShake(0.58);
             ent.root.visible = true;
+            if (plan?.type === 'silent_ambush') {
+              ent.root.position.z = s.startZ;
+              this.view.triggerInvertFlash(0.065);
+            }
           }
           this.hatchOpen = Math.min(1, this.hatchOpen + dt * 6.0);
           if (ent.root.position.y > 0.02) {
-            ent.root.position.y = Math.max(0, ent.root.position.y - dt * 8.2);
+            ent.root.position.y = Math.max(0, ent.root.position.y - dt * 8.6);
             continue;
           }
         }
@@ -1083,17 +1397,31 @@ class HumanElevatorApp {
         }
 
         const effectiveSpeed =
-          s.category === 'mimic' && ent.revealApplied && s.lungeSpeed
-            ? s.lungeSpeed
-            : s.variant === 'door_peeker' && ent.elapsed > 1.45
-              ? 2.25
-              : s.speed;
+          s.isListener && !ent.listenerTriggered
+            ? 0
+            : s.isStrobeStalker
+              ? 0
+              : s.category === 'mimic' && ent.revealApplied && s.lungeSpeed
+                ? s.lungeSpeed
+                : s.variant === 'door_peeker' && ent.elapsed > 1.45
+                  ? 2.25
+                  : s.speed;
 
         ent.root.position.z += effectiveSpeed * dt;
         animateEntity(ent, dt);
 
-        if (s.variant !== 'red_floater' && s.variant !== 'bell_wraith' && s.variant !== 'door_peeker') {
-          const stepRate = s.running || (s.category === 'mimic' && ent.revealApplied) ? 0.24 : s.variant === 'elderly' || s.variant === 'fake_elderly' ? 0.56 : 0.4;
+        if (
+          !s.silentSteps &&
+          s.variant !== 'red_floater' &&
+          s.variant !== 'bell_wraith' &&
+          s.variant !== 'door_peeker'
+        ) {
+          const stepRate =
+            s.running || (s.category === 'mimic' && ent.revealApplied)
+              ? 0.24
+              : s.variant === 'elderly' || s.variant === 'fake_elderly'
+                ? 0.56
+                : 0.4;
           ent.footstepAccum += dt;
           if (ent.footstepAccum >= stepRate) {
             ent.footstepAccum = 0;
@@ -1103,15 +1431,15 @@ class HumanElevatorApp {
           }
         }
 
-        // Mimic live reveal (now plays subtle complex non-telegraphing horror soundscape!)
+        // Mimic live reveal
         if (s.category === 'mimic' && !ent.revealApplied && ent.root.position.z >= ent.revealBaseZ) {
           applyMimicReveal(ent, this.sprites);
           this.audio.playMimicReveal();
-          this.view.triggerShake(s.isActor ? 0.28 : 0.18);
+          this.view.triggerShake(s.isActor ? 0.32 : 0.18);
           this.discover(s.variant);
         }
 
-        if (s.category !== 'human') {
+        if (s.category !== 'human' && !(s.isListener && this.listenCleared)) {
           nearestThreatZ = Math.max(nearestThreatZ, ent.root.position.z);
         }
 
@@ -1157,9 +1485,17 @@ class HumanElevatorApp {
         }
       }
 
+      // Claustrophobic Dutch-angle panic tilt when threat gets dangerously close!
+      if (nearestThreatZ > -4.2) {
+        const closeness = Math.min(1, (nearestThreatZ + 4.2) / 4.0);
+        this.view.setPanicTilt(closeness * 0.055 * (Math.sin(this.stopElapsed * 2.5) > 0 ? 1 : -1));
+      } else {
+        this.view.setPanicTilt(0);
+      }
+
       if (nearestThreatZ > -6.5 && this.heartbeatCooldown <= 0) {
         this.audio.playHeartbeat();
-        this.heartbeatCooldown = Math.max(0.42, 0.92 - (nearestThreatZ + 6.5) * 0.08);
+        this.heartbeatCooldown = Math.max(0.4, 0.92 - (nearestThreatZ + 6.5) * 0.08);
       }
 
       this.view.setInteractiveDoors(this.doorL2Open, this.doorR2Open, this.hatchOpen);
@@ -1168,16 +1504,61 @@ class HumanElevatorApp {
 
     if (this.phase === 'closing') {
       this.runElapsedSec += dt;
-      this.phaseTimer += dt;
-      this.doorProgress = Math.max(0, 1 - this.phaseTimer / DOOR_CLOSE_DURATION);
-      this.view.setDoorOpenProgress(this.doorProgress);
 
-      // Entities still keep creeping slightly while closing — thrilling last-split-second!
+      // DOOR JAM MECHANIC! Stalls halfway at doorProgress <= 0.52 and forces rapid mashing!
+      if (!this.isDoorJammed && this.jamRemaining > 0 && this.doorProgress <= 0.54) {
+        this.isDoorJammed = true;
+        this.doorProgress = 0.54;
+        this.audio.playDoorJam();
+        this.view.setEmergencyLight(true);
+        this.view.triggerShake(0.68);
+        this.view.triggerRedAlert(0.52);
+        this.view.setPanicTilt(0.06);
+        this.showHorrorAlert(this.t().alertJam, 'danger');
+        this.updateCloseButtonUI();
+      }
+
+      if (this.isDoorJammed) {
+        // Monster claws slightly pry the jammed door back open while player mashes!
+        this.doorProgress = Math.min(0.62, this.doorProgress + dt * 0.08);
+        this.view.setDoorOpenProgress(this.doorProgress);
+      } else {
+        this.phaseTimer += dt;
+        this.doorProgress = Math.max(0, 1 - this.phaseTimer / DOOR_CLOSE_DURATION);
+        this.view.setDoorOpenProgress(this.doorProgress);
+
+        // SENSOR REBOUND MECHANIC! Just as the door hits 80% shut, obstruction sensor BEEPS and snaps it open!
+        if (plan?.hasRebound && !this.reboundDone && this.doorProgress <= 0.22) {
+          this.reboundDone = true;
+          this.audio.playSensorBeep();
+          this.audio.playDoorSlide(true);
+          this.audio.playFrameZeroSting();
+          this.view.triggerShake(0.75);
+          this.view.triggerRedAlert(0.72);
+          this.view.triggerInvertFlash(0.075);
+          this.showHorrorAlert(this.t().alertRebound, 'danger');
+          this.doorProgress = 0.88;
+          this.view.setDoorOpenProgress(0.88);
+          this.phase = 'active';
+          for (const ent of this.spawned) {
+            if (ent.spec.category !== 'human' && !ent.hasBreached) {
+              ent.root.position.z = Math.min(-2.15, ent.root.position.z + 2.8);
+              ent.spec.speed = Math.max(ent.spec.speed, 3.05);
+            }
+          }
+          this.updateCloseButtonUI();
+          return;
+        }
+      }
+
+      // Entities still keep creeping while closing — thrilling last-split-second!
       for (const ent of this.spawned) {
         if (!ent.active || ent.hasCountedSaved || ent.hasBreached) continue;
         ent.elapsed += dt;
         if (ent.elapsed < ent.spec.appearDelay) continue;
-        ent.root.position.z += ent.spec.speed * dt * 0.9;
+        const creepMult = this.isDoorJammed ? 0.85 : 0.92;
+        const spd = ent.spec.isStrobeStalker ? 0 : ent.spec.speed;
+        ent.root.position.z += spd * dt * creepMult;
         animateEntity(ent, dt);
         if (ent.spec.category === 'human' && ent.root.position.z >= BOARD_Z && this.doorProgress > 0.25) {
           ent.hasCountedSaved = true;
@@ -1186,7 +1567,7 @@ class HumanElevatorApp {
           this.dom.hudRescuedNum.textContent = String(this.savedCount);
           this.audio.playSavedConfirm();
           this.discover(ent.spec.variant);
-        } else if (ent.spec.category !== 'human' && ent.root.position.z >= BREACH_Z && this.doorProgress > 0.36) {
+        } else if (ent.spec.category !== 'human' && ent.root.position.z >= BREACH_Z && this.doorProgress > 0.32) {
           if (!this.isMoodAllowedEntity(ent.spec)) {
             this.triggerBreach(ent);
             return;
@@ -1194,7 +1575,7 @@ class HumanElevatorApp {
         }
       }
 
-      if (this.doorProgress <= 0) {
+      if (!this.isDoorJammed && this.doorProgress <= 0) {
         this.evaluateFloorClose();
       }
       return;
@@ -1202,9 +1583,29 @@ class HumanElevatorApp {
 
     if (this.phase === 'jumpscare') {
       this.phaseTimer += dt;
-      const p = Math.min(1, this.phaseTimer / 1.05);
-      this.view.setJumpscareZoom(this.save.reduceScare ? p * 0.2 : p);
-      if (this.phaseTimer >= 1.15) {
+      const p = Math.min(1, this.phaseTimer / 0.95);
+      // Explosive snap-in curve instead of linear zoom!
+      const easeOut = 1 - Math.pow(1 - p, 3);
+      this.view.setJumpscareZoom(this.save.reduceScare ? easeOut * 0.22 : easeOut * 1.15);
+
+      if (!this.jumpscarePulse2Fired && this.phaseTimer >= 0.26) {
+        this.jumpscarePulse2Fired = true;
+        this.view.triggerInvertFlash(0.065);
+        this.view.triggerShake(0.95);
+      }
+
+      // Violently thrash the breaching entity right into the camera lens!
+      if (this.breachSpawned && !this.save.reduceScare) {
+        const ent = this.breachSpawned;
+        ent.root.position.z = 0.96 + easeOut * 0.42;
+        ent.spritePivot.rotation.z = (Math.random() - 0.5) * 0.34;
+        ent.spritePivot.position.x = (Math.random() - 0.5) * 0.14;
+        ent.spritePivot.position.y = (Math.random() - 0.5) * 0.12;
+        const burstScale = 1.0 + easeOut * 0.28 + (Math.random() - 0.5) * 0.08;
+        ent.spritePivot.scale.set(burstScale, burstScale, 1);
+      }
+
+      if (this.phaseTimer >= 1.18) {
         this.finishRun('breached');
       }
     }

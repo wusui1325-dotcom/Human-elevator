@@ -7,6 +7,8 @@ import type {
   MimicVariant,
   MoodRule,
   MonsterVariant,
+  ShaftEventType,
+  SilentAmbushOutcome,
 } from './types';
 import { SeededRNG } from './rng';
 
@@ -71,6 +73,22 @@ const MONSTER_POOL: MonsterVariant[] = [
   'skin_crawler',
 ];
 
+const STROBE_MONSTERS: MonsterVariant[] = [
+  'mannequin_head',
+  'split_twitch',
+  'tv_static',
+  'tall_shadow',
+  'giant_eye',
+  'bell_wraith',
+];
+
+const LISTEN_MONSTERS: MonsterVariant[] = [
+  'bell_wraith',
+  'plague_butcher',
+  'red_floater',
+  'tall_shadow',
+];
+
 const DISGUISE_MAP: Record<MimicVariant, HumanVariant> = {
   spiral_face: 'salaryman',
   neck_snap: 'nurse',
@@ -116,25 +134,52 @@ function nextId(prefix: string): string {
   return `${prefix}-${uidCounter++}`;
 }
 
+interface SlotSpec {
+  type: FloorEventType;
+  doubleChase?: boolean;
+  elderly?: boolean;
+  mimicVariant?: MimicVariant;
+  monsterVariant?: MonsterVariant;
+  hasBlackout?: boolean;
+  jamHits?: number;
+  silentOutcome?: SilentAmbushOutcome;
+}
+
+/** Shuffles an array while strictly guaranteeing zero adjacent identical FloorEventType items */
+function antiRepeatShuffle(rng: SeededRNG, items: SlotSpec[], prevType?: FloorEventType): SlotSpec[] {
+  const pool = rng.shuffle([...items]);
+  const out: SlotSpec[] = [];
+  let last = prevType;
+  while (pool.length > 0) {
+    const idx = pool.findIndex((s) => s.type !== last);
+    if (idx !== -1) {
+      const chosen = pool.splice(idx, 1)[0];
+      out.push(chosen);
+      last = chosen.type;
+    } else {
+      const chosen = pool.splice(0, 1)[0];
+      // Insert into an earlier safe gap so no two identical types are ever adjacent
+      let inserted = false;
+      for (let j = 1; j < out.length; j++) {
+        if (out[j - 1].type !== chosen.type && out[j].type !== chosen.type) {
+          out.splice(j, 0, chosen);
+          inserted = true;
+          break;
+        }
+      }
+      if (!inserted) {
+        out.push(chosen);
+        last = chosen.type;
+      }
+    }
+  }
+  return out;
+}
+
 export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
   uidCounter = 1;
   const rng = new SeededRNG(`${mode}:${seedStr}`);
   const moodRule = mode === 'mood' ? rng.pick(MOOD_RULES) : undefined;
-
-  // ZERO empty floors! EVERY floor from 49F down to 2F stops (48 complex non-empty stops!)
-  // Fixed openers:
-  //   49F: calm readable living doctor + chef (teaches boarding + button glow)
-  //   48F: iconic 0-frame Door Peeker scare right in the crack!
-  //   47F: showcase deceptive actor mimic (swaddled_thing or bride_veil or smiling_butcher or fake_elderly)
-  // Remaining 45 floors (46F..2F): rich, chaotic, multi-actor horror deck!
-  interface SlotSpec {
-    type: FloorEventType;
-    doubleChase?: boolean;
-    elderly?: boolean;
-    mimicVariant?: MimicVariant;
-    monsterVariant?: MonsterVariant;
-    hasBlackout?: boolean;
-  }
 
   const allMimics = rng.shuffle([...MIMIC_POOL]);
   const allMonsters = rng.shuffle([...MONSTER_POOL]);
@@ -143,78 +188,92 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
   const nextMimic = () => allMimics[mIdx++ % allMimics.length];
   const nextMonster = () => allMonsters[xIdx++ % allMonsters.length];
 
-  // 45 rich non-empty slots (zero 'empty'!)
-  const slots: SlotSpec[] = [
-    // Human-heavy tense boarding
+  // =========================================================================
+  // 4-ACT HORROR PACING DIRECTOR (46F..2F = 45 non-empty, non-repeating floors)
+  // =========================================================================
+
+  // ACT 1: 46F..36F (11 floors) — Uncanny escalation, introduces first jam, silent ambush & strobe!
+  const act1Raw: SlotSpec[] = [
     { type: 'human_pair' },
-    { type: 'human_pair' },
-    { type: 'human_pair' },
-    { type: 'human_trio' },
-    { type: 'human_trio' },
     { type: 'human', elderly: true },
-    { type: 'human' },
-    { type: 'human' },
-    { type: 'human_l2' },
-    { type: 'human_l2' },
-
-    // Deceptive mixed crowds (real humans + disguised/actor mimic together!)
     { type: 'mixed_pair', mimicVariant: 'fake_elderly' },
-    { type: 'mixed_pair', mimicVariant: 'swaddled_thing' },
-    { type: 'mixed_pair', mimicVariant: 'smiling_butcher' },
-    { type: 'mixed_pair', mimicVariant: 'bride_veil' },
-    { type: 'mixed_pair', mimicVariant: 'corrupted_priest' },
-    { type: 'mixed_pair', mimicVariant: nextMimic() },
-    { type: 'mixed_trio', mimicVariant: nextMimic() },
-    { type: 'mixed_trio', mimicVariant: nextMimic() },
-    { type: 'mixed_trio', mimicVariant: nextMimic() },
-
-    // Chases & double traps
+    { type: 'human_l2' },
+    { type: 'mimic', mimicVariant: nextMimic() },
+    { type: 'silent_ambush', silentOutcome: 'late_survivor' },
     { type: 'chase', doubleChase: false },
-    { type: 'chase', doubleChase: true },
-    { type: 'chase', doubleChase: true },
-    { type: 'false_chase' },
-    { type: 'false_chase' },
-
-    // Solo/surprise mimics & cursed L2 door
-    { type: 'mimic', mimicVariant: nextMimic() },
-    { type: 'mimic', mimicVariant: nextMimic() },
-    { type: 'mimic', mimicVariant: nextMimic() },
-    { type: 'mimic', mimicVariant: nextMimic() },
-    { type: 'mimic_l2', mimicVariant: nextMimic() },
-    { type: 'mimic_l2', mimicVariant: nextMimic() },
-
-    // 0-frame door-crack scares!
-    { type: 'zero_frame_scare' },
-    { type: 'zero_frame_scare' },
-    { type: 'zero_frame_scare' },
-
-    // Blackout strobe rushes (lights die -> entity jumps 2.8m closer!)
-    { type: 'blackout_rush', monsterVariant: nextMonster(), hasBlackout: true },
-    { type: 'blackout_rush', monsterVariant: nextMonster(), hasBlackout: true },
-    { type: 'blackout_rush', mimicVariant: nextMimic(), hasBlackout: true },
-
-    // Double ambushes (human + ceiling/404 ambush!)
-    { type: 'ambush_ceiling' },
-    { type: 'ambush_r2' },
-    { type: 'double_ambush' },
-    { type: 'double_ambush' },
-
-    // Pure monster encounters (all varied!)
-    { type: 'monster', monsterVariant: nextMonster() },
-    { type: 'monster', monsterVariant: nextMonster() },
-    { type: 'monster', monsterVariant: nextMonster() },
-    { type: 'monster', monsterVariant: nextMonster() },
+    { type: 'jammed_door', jamHits: 3, monsterVariant: nextMonster() },
+    { type: 'mixed_pair', mimicVariant: 'smiling_butcher' },
+    { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS) },
     { type: 'monster', monsterVariant: nextMonster() },
   ];
 
-  // Guarantee count matches 46..2 (45 floors)
-  rng.shuffle(slots);
+  // ACT 2: 35F..24F (12 floors) — Elevator rules break: Listen Freeze, Sensor Rebound, Blackout Swap!
+  const act2Raw: SlotSpec[] = [
+    { type: 'human_trio' },
+    { type: 'listen_freeze', monsterVariant: rng.pick(LISTEN_MONSTERS) },
+    { type: 'mixed_pair', mimicVariant: 'swaddled_thing' },
+    { type: 'sensor_rebound', monsterVariant: nextMonster() },
+    { type: 'mimic_l2', mimicVariant: nextMimic() },
+    { type: 'blackout_swap', mimicVariant: nextMimic() },
+    { type: 'human_pair' },
+    { type: 'false_chase' },
+    { type: 'silent_ambush', silentOutcome: 'ceiling_snap' },
+    { type: 'mixed_trio', mimicVariant: nextMimic() },
+    { type: 'ambush_ceiling' },
+    { type: 'jammed_door', jamHits: 3, monsterVariant: nextMonster() },
+  ];
+
+  // ACT 3: 23F..11F (13 floors) — System betrayal: Fake 1F Lobby Mirage, Cursed L2, Strobe & Rebound!
+  const act3Raw: SlotSpec[] = [
+    { type: 'human_pair' },
+    { type: 'mixed_pair', mimicVariant: 'bride_veil' },
+    { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS) },
+    { type: 'zero_frame_scare' },
+    { type: 'human_l2' },
+    { type: 'listen_freeze', monsterVariant: rng.pick(LISTEN_MONSTERS) },
+    { type: 'mixed_trio', mimicVariant: 'corrupted_priest' },
+    { type: 'sensor_rebound', monsterVariant: nextMonster() },
+    { type: 'double_ambush' },
+    { type: 'silent_ambush', silentOutcome: 'peeker_flash' },
+    { type: 'chase', doubleChase: true },
+    { type: 'blackout_swap', mimicVariant: nextMimic() },
+    // 13th slot will be fake_lobby placed deliberately in the 16F..11F window below
+  ];
+
+  // ACT 4: 10F..2F (9 floors) — Hellish climax: high-pressure variety every single floor!
+  const act4Raw: SlotSpec[] = [
+    { type: 'jammed_door', jamHits: 4, monsterVariant: nextMonster() },
+    { type: 'mixed_trio', mimicVariant: nextMimic() },
+    { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS) },
+    { type: 'sensor_rebound', monsterVariant: nextMonster() },
+    { type: 'listen_freeze', monsterVariant: rng.pick(LISTEN_MONSTERS) },
+    { type: 'zero_frame_scare' },
+    { type: 'double_ambush' },
+    { type: 'silent_ambush', silentOutcome: rng.next() > 0.45 ? 'peeker_flash' : 'ceiling_snap' },
+    { type: 'chase', doubleChase: true },
+  ];
+
+  const act1 = antiRepeatShuffle(rng, act1Raw, 'mimic');
+  const act2 = antiRepeatShuffle(rng, act2Raw, act1[act1.length - 1].type);
+  const act3Base = antiRepeatShuffle(rng, act3Raw, act2[act2.length - 1].type);
+  // Insert Fake 1F Lobby Mirage somewhere in the back half of Act 3 (16F..11F, indices 7..12 of Act 3)
+  const fakeLobbyIdx = 7 + Math.floor(rng.next() * 5);
+  act3Base.splice(fakeLobbyIdx, 0, { type: 'fake_lobby', monsterVariant: rng.pick(['tall_shadow', 'red_floater', 'plague_butcher', 'meat_surgeon']) });
+  const act4 = antiRepeatShuffle(rng, act4Raw, act3Base[act3Base.length - 1].type);
+
+  const orderedSlots: SlotSpec[] = [...act1, ...act2, ...act3Base, ...act4]; // 11 + 12 + 13 + 9 = 45 floors!
 
   const slotMap = new Map<number, SlotSpec>();
   let sIdx = 0;
   for (let f = 46; f >= 2; f--) {
-    slotMap.set(f, slots[sIdx++]);
+    slotMap.set(f, orderedSlots[sIdx++]);
   }
+
+  // Pick 5 floors across the descent that trigger terrifying mid-shaft events BEFORE arrival!
+  const shaftCandidates = [42, 37, 31, 26, 20, 15, 9, 5];
+  const chosenShaftFloors = new Set(rng.shuffle([...shaftCandidates]).slice(0, 5));
+  const shaftTypes: ShaftEventType[] = ['cable_drop', 'roof_scratch', 'subliminal_glitch', 'cable_drop', 'roof_scratch'];
+  let shaftTypeIdx = 0;
 
   const makeHuman = (variant: HumanVariant, opts: Partial<ActiveEntitySpec> = {}): ActiveEntitySpec => ({
     id: nextId('h'),
@@ -256,13 +315,16 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         mv === 'fake_elderly'
           ? -3.35
           : isActor
-            ? rng.range(-3.15, -2.55)
-            : rng.range(-6.8, -5.2),
+            ? rng.range(-3.15, -2.45)
+            : rng.range(-6.6, -4.9),
       laneX: 0,
       running: mv === 'false_runner',
       isDecoy: mv === 'false_runner',
       isActor,
-      lungeSpeed: isActor ? 4.35 : 3.25,
+      lungeSpeed: isActor ? 4.45 : 3.35,
+      // Subtle uncanny tells for observant players!
+      noShadow: isActor ? rng.next() > 0.45 : rng.next() > 0.72,
+      silentSteps: isActor && rng.next() > 0.5,
       ...opts,
     };
   };
@@ -289,22 +351,22 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
             : rng.range(-12.2, -9.2),
     appearDelay:
       mon === 'door_peeker'
-        ? 0 // 0-FRAME STARTUP!
+        ? 0
         : mon === 'ceiling_drop' || mon === 'door_breach'
-          ? 1.35
+          ? 1.25
           : 0.05,
     speed:
       mon === 'door_peeker'
-        ? 0.28 // looms terrifyingly right in door gap then bursts forward!
+        ? 0.28
         : mon === 'ceiling_drop'
           ? 2.95
           : mon === 'door_breach'
             ? 2.85
             : mon === 'quad_sprint' || mon === 'skin_crawler'
-              ? 3.35
+              ? 3.45
               : mon === 'red_floater' || mon === 'bell_wraith'
-                ? 2.7
-                : 2.8,
+                ? 2.75
+                : 2.85,
     revealZ: -99,
     laneX: 0,
     running: mon !== 'door_peeker',
@@ -318,7 +380,6 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
   for (let f = 50; f >= 1; f--) {
     const zone = getZone(f);
     if (f === 50) {
-      // Starting lobby frame (never stops)
       floors.push({ floor: 50, type: 'human', stop: false, entities: [], potentialHumans: 0, zone });
       continue;
     }
@@ -327,7 +388,6 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
       continue;
     }
     if (f === 49) {
-      // Crisp welcoming opener: real doctor right in view!
       floors.push({
         floor: 49,
         type: 'human',
@@ -340,27 +400,23 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
       continue;
     }
     if (f === 48) {
-      // Showcase 0-frame startup terror right on floor 48F!
       floors.push({
         floor: 48,
         type: 'zero_frame_scare',
         stop: true,
-        entities: [
-          makeMonster('door_peeker', { startZ: -0.62, appearDelay: 0, speed: 0.24 }),
-        ],
+        entities: [makeMonster('door_peeker', { startZ: -0.62, appearDelay: 0, speed: 0.24 })],
         potentialHumans: 0,
         zone,
       });
       continue;
     }
     if (f === 47) {
-      // Showcase one of our brand-new deceptive gore actors!
       const actor = rng.pick(['swaddled_thing', 'bride_veil', 'smiling_butcher', 'fake_elderly'] as MimicVariant[]);
       floors.push({
         floor: 47,
         type: 'mimic',
         stop: true,
-        entities: [makeMimic(actor, { startZ: -8.5, isActor: true, appearDelay: 0 })],
+        entities: [makeMimic(actor, { startZ: -8.5, isActor: true, appearDelay: 0, noShadow: true })],
         potentialHumans: 0,
         zone,
       });
@@ -371,7 +427,16 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
     let entities: ActiveEntitySpec[] = [];
     let potential = 0;
     let hasBlackout = Boolean(slot.hasBlackout);
-    let blackoutAt = hasBlackout ? rng.range(0.65, 1.3) : undefined;
+    let blackoutAt = hasBlackout ? rng.range(0.65, 1.25) : undefined;
+    let jamHits: number | undefined;
+    let hasRebound = false;
+    let isStrobeFloor = false;
+    let isListenFloor = false;
+    let listenDuration: number | undefined;
+    let isFakeLobby = false;
+    let fakeLobbyBreakAt: number | undefined;
+    let silentOutcome: SilentAmbushOutcome | undefined;
+    let silentDelay: number | undefined;
 
     switch (slot.type) {
       case 'human': {
@@ -432,7 +497,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         const mainH = rng.pick(HUMAN_POOL);
         entities = [
           makeHuman(mainH, { laneX: 0.28, startZ: -8.2, speed: 2.65, appearDelay: 0 }),
-          makeHuman(hv, { origin: 'door_l2', startZ: -6.25, laneX: -1.55, appearDelay: 1.5, speed: 2.4 }),
+          makeHuman(hv, { origin: 'door_l2', startZ: -6.25, laneX: -1.55, appearDelay: 1.45, speed: 2.4 }),
         ];
         potential = 2;
         break;
@@ -446,7 +511,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
             origin: 'door_l2',
             startZ: -6.25,
             laneX: -1.55,
-            appearDelay: 1.65,
+            appearDelay: 1.55,
             speed: 2.75,
             isCursedL2: true,
             revealZ: -4.8,
@@ -485,11 +550,9 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         break;
       }
       case 'zero_frame_scare': {
-        entities = [
-          makeMonster('door_peeker', { startZ: -0.62, appearDelay: 0, speed: 0.25 }),
-        ];
-        if (rng.next() > 0.5) {
-          entities.push(makeMonster(nextMonster(), { startZ: -10.5, appearDelay: 0.85, speed: 2.95 }));
+        entities = [makeMonster('door_peeker', { startZ: -0.62, appearDelay: 0, speed: 0.25 })];
+        if (rng.next() > 0.45) {
+          entities.push(makeMonster(nextMonster(), { startZ: -10.2, appearDelay: 0.85, speed: 2.95 }));
         }
         break;
       }
@@ -501,6 +564,137 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         }
         hasBlackout = true;
         blackoutAt = 0.72;
+        break;
+      }
+      case 'blackout_swap': {
+        // Starts as a seemingly innocent calm human; when lights snap out, transforms & lunges 3m closer!
+        const mv = slot.mimicVariant ?? nextMimic();
+        entities = [
+          makeMimic(mv, {
+            startZ: -9.0,
+            revealZ: -1.5, // stays human until the blackout forces the horrific swap!
+            speed: 2.3,
+            lungeSpeed: 3.85,
+            appearDelay: 0,
+            noShadow: true,
+          }),
+        ];
+        hasBlackout = true;
+        blackoutAt = 0.88;
+        break;
+      }
+      case 'jammed_door': {
+        // Door motor stalls halfway when closing -> player must frantically mash Close!
+        const mon = slot.monsterVariant ?? nextMonster();
+        jamHits = slot.jamHits ?? 3;
+        entities = [
+          makeMonster(mon, {
+            startZ: -8.6,
+            speed: 2.35,
+            appearDelay: 0,
+            isFrameZero: false,
+          }),
+        ];
+        break;
+      }
+      case 'sensor_rebound': {
+        // Door closes to 82%, then obstruction sensor BEEPS and snaps the door back open with the monster right there!
+        const mon = slot.monsterVariant ?? nextMonster();
+        hasRebound = true;
+        entities = [
+          makeMonster(mon, {
+            startZ: -9.6,
+            speed: 2.45,
+            appearDelay: 0,
+          }),
+        ];
+        break;
+      }
+      case 'strobe_stalker': {
+        // Weeping-Angel horror: dead-frozen while lit, teleports 2.5m closer every 0.22s dark blink!
+        const mon = slot.monsterVariant ?? rng.pick(STROBE_MONSTERS);
+        isStrobeFloor = true;
+        entities = [
+          makeMonster(mon, {
+            startZ: -11.2,
+            speed: 0,
+            appearDelay: 0,
+            isStrobeStalker: true,
+            silentSteps: true,
+          }),
+        ];
+        break;
+      }
+      case 'listen_freeze': {
+        // Blind acoustic hunter hovers right outside the door! DON'T press Close until it drifts away!
+        const mon = slot.monsterVariant ?? rng.pick(LISTEN_MONSTERS);
+        isListenFloor = true;
+        listenDuration = rng.range(2.2, 2.75);
+        entities = [
+          makeMonster(mon, {
+            startZ: -2.35,
+            speed: 0,
+            appearDelay: 0,
+            isListener: true,
+            silentSteps: true,
+          }),
+        ];
+        break;
+      }
+      case 'silent_ambush': {
+        // Dead-silent empty corridor for 1.35..1.75s — then either ceiling snap, 0-frame peeker flash, or frantic survivor!
+        const outcome: SilentAmbushOutcome = slot.silentOutcome ?? 'ceiling_snap';
+        silentOutcome = outcome;
+        silentDelay = rng.range(1.3, 1.7);
+        if (outcome === 'ceiling_snap') {
+          entities = [
+            makeMonster('ceiling_drop', {
+              origin: 'ceiling',
+              startZ: -3.2,
+              appearDelay: silentDelay,
+              speed: 3.35,
+            }),
+          ];
+        } else if (outcome === 'peeker_flash') {
+          entities = [
+            makeMonster('door_peeker', {
+              origin: 'door_crack',
+              startZ: -0.62,
+              appearDelay: silentDelay,
+              speed: 0.3,
+              hiddenUntilBlackout: true,
+              isFrameZero: false,
+            }),
+          ];
+        } else {
+          const hv = rng.pick(['office_lady', 'nurse', 'student', 'mother', 'doctor'] as HumanVariant[]);
+          entities = [
+            makeHuman(hv, {
+              origin: 'door_l2',
+              startZ: -6.25,
+              laneX: -1.55,
+              appearDelay: silentDelay,
+              speed: 3.1,
+              running: true,
+            }),
+          ];
+          potential = 1;
+        }
+        break;
+      }
+      case 'fake_lobby': {
+        // Ultimate psychological betrayal: pretends to arrive at sunlit 1F lobby, then shatters into crimson hell!
+        const mon = slot.monsterVariant ?? 'tall_shadow';
+        isFakeLobby = true;
+        fakeLobbyBreakAt = 0.85;
+        entities = [
+          makeMonster(mon, {
+            startZ: -4.4,
+            speed: 2.95,
+            appearDelay: 0,
+            hiddenUntilBlackout: true,
+          }),
+        ];
         break;
       }
       case 'mimic': {
@@ -520,19 +714,22 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         const ambushMon = rng.next() > 0.5 ? 'ceiling_drop' : 'door_breach';
         entities = [
           makeHuman(hv, { laneX: ambushMon === 'door_breach' ? -0.35 : 0.22, startZ: -7.5, speed: 2.95, appearDelay: 0 }),
-          makeMonster(ambushMon, { appearDelay: 1.45 }),
+          makeMonster(ambushMon, { appearDelay: 1.4 }),
         ];
         potential = 1;
         break;
       }
       case 'monster': {
         const mon = slot.monsterVariant ?? nextMonster();
-        // Occasionally spawn right close on frame 0 for sudden shock!
-        const closeShock = rng.next() > 0.65;
+        const closeShock = rng.next() > 0.62;
         entities = [makeMonster(mon, { startZ: closeShock ? -4.2 : -10.2, isFrameZero: closeShock, appearDelay: 0 })];
         break;
       }
     }
+
+    const shaftEventBefore: ShaftEventType = chosenShaftFloors.has(f)
+      ? shaftTypes[shaftTypeIdx++ % shaftTypes.length]
+      : 'none';
 
     floors.push({
       floor: f,
@@ -543,6 +740,16 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
       zone,
       hasBlackout,
       blackoutAt,
+      jamHits,
+      hasRebound,
+      isStrobeFloor,
+      isListenFloor,
+      listenDuration,
+      isFakeLobby,
+      fakeLobbyBreakAt,
+      silentOutcome,
+      silentDelay,
+      shaftEventBefore,
     });
     totalPotential += potential;
   }

@@ -89,7 +89,18 @@ export type FloorEventType =
   | 'chase'
   | 'false_chase'
   | 'zero_frame_scare'
-  | 'blackout_rush';
+  | 'blackout_rush'
+  | 'jammed_door'
+  | 'sensor_rebound'
+  | 'strobe_stalker'
+  | 'blackout_swap'
+  | 'listen_freeze'
+  | 'silent_ambush'
+  | 'fake_lobby';
+
+export type SilentAmbushOutcome = 'ceiling_snap' | 'peeker_flash' | 'late_survivor';
+
+export type ShaftEventType = 'none' | 'cable_drop' | 'roof_scratch' | 'subliminal_glitch';
 
 export interface MoodRule {
   id: string;
@@ -118,6 +129,12 @@ export interface ActiveEntitySpec {
   lungeSpeed?: number;
   coatColor?: number;
   hasGlasses?: boolean;
+  // Uncanny tells & specialized horror behaviors
+  noShadow?: boolean;
+  silentSteps?: boolean;
+  isStrobeStalker?: boolean;
+  isListener?: boolean;
+  hiddenUntilBlackout?: boolean;
 }
 
 export interface FloorPlan {
@@ -130,6 +147,17 @@ export interface FloorPlan {
   hasBlackout?: boolean;
   blackoutAt?: number;
   moodNote?: string;
+  // Special horror mechanics for non-repetitive floors
+  jamHits?: number;
+  hasRebound?: boolean;
+  isStrobeFloor?: boolean;
+  isListenFloor?: boolean;
+  listenDuration?: number;
+  isFakeLobby?: boolean;
+  fakeLobbyBreakAt?: number;
+  silentOutcome?: SilentAmbushOutcome;
+  silentDelay?: number;
+  shaftEventBefore?: ShaftEventType;
 }
 
 export interface EncounterRecord {

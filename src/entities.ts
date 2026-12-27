@@ -27,6 +27,8 @@ export interface SpawnedEntity {
   isShadowStutter?: boolean;
   stutterTimer: number;
   zoneTint: THREE.Color;
+  frozenTilt: number;
+  listenerTriggered: boolean;
 }
 
 const ASPECT = 192 / 256; // 0.75
@@ -101,7 +103,7 @@ export function spawnEntity(spec: ActiveEntitySpec, sprites: SpriteLibrary): Spa
   );
   shadowMesh.rotation.x = -Math.PI / 2;
   shadowMesh.position.y = 0.012;
-  shadowMesh.visible = spec.variant !== 'door_peeker';
+  shadowMesh.visible = spec.variant !== 'door_peeker' && !spec.noShadow;
   root.add(shadowMesh);
 
   if (spec.origin === 'door_l2') {
@@ -116,6 +118,9 @@ export function spawnEntity(spec: ActiveEntitySpec, sprites: SpriteLibrary): Spa
   } else if (spec.origin === 'door_crack') {
     root.visible = true;
     root.position.set(0, 0, spec.startZ);
+  }
+  if (spec.hiddenUntilBlackout) {
+    root.visible = false;
   }
 
   return {
@@ -146,6 +151,8 @@ export function spawnEntity(spec: ActiveEntitySpec, sprites: SpriteLibrary): Spa
       spec.variant === 'tv_static',
     stutterTimer: 0,
     zoneTint: new THREE.Color(1, 1, 1),
+    frozenTilt: (Math.random() - 0.5) * 0.24,
+    listenerTriggered: false,
   };
 }
 
@@ -192,6 +199,22 @@ export function animateEntity(ent: SpawnedEntity, dt: number): void {
       ent.spriteMat.color.copy(ent.zoneTint);
       ent.spritePivot.scale.set(1, 1, 1);
     }
+  }
+
+  // Acoustic listener: eerily still predatory sway right outside the door until provoked!
+  if (s.isListener && !ent.listenerTriggered) {
+    ent.spritePivot.position.y = Math.sin(t * 1.9) * 0.04;
+    ent.spritePivot.position.x = Math.sin(t * 0.9) * 0.05;
+    ent.spritePivot.rotation.z = Math.sin(t * 1.3) * 0.14;
+    return;
+  }
+
+  // Weeping-Angel strobe stalker: dead-frozen statue while lights are ON (with tiny uncanny micro-tremor)
+  if (s.isStrobeStalker) {
+    ent.spritePivot.rotation.z = ent.frozenTilt + (Math.random() > 0.96 ? (Math.random() - 0.5) * 0.06 : 0);
+    ent.spritePivot.position.y = 0;
+    ent.spritePivot.position.x = 0;
+    return;
   }
 
   // 0-frame door-gap peeker shaking frantically right inside the steel frame!
@@ -260,4 +283,11 @@ export function animateEntity(ent: SpawnedEntity, dt: number): void {
     const sx = 1.0 - bobSq * (s.running ? 0.028 : 0.01);
     ent.spritePivot.scale.set(sx, sy, 1);
   }
+}
+
+export function snapStrobePose(ent: SpawnedEntity): void {
+  ent.frozenTilt = (Math.random() > 0.5 ? 1 : -1) * (0.08 + Math.random() * 0.2);
+  ent.root.position.x = (Math.random() - 0.5) * 0.95;
+  const s = 0.97 + Math.random() * 0.1;
+  ent.spritePivot.scale.set(s, 1.0 + Math.random() * 0.06, 1);
 }

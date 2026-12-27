@@ -85,6 +85,15 @@ export interface TranslationPack {
   tipMissedChase: string;
   tipDoorEarly: string;
   shareHeader: string;
+  alertJam: string;
+  alertListenHold: string;
+  alertListenSafe: string;
+  alertRebound: string;
+  alertFakeLobby: string;
+  btnJamMash: string;
+  btnHoldStill: string;
+  subliminalCurses: string[];
+  shaftLedGlitches: string[];
   entities: Record<EntityVariant, EntityMeta>;
 }
 
@@ -347,6 +356,15 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     tipMissedChase: '提示：追逐戰有時有 2 位活人連續奔逃，記得等全部跨線再關門。',
     tipDoorEarly: '提示：門必須 100% 滑開「關門」鍵才會解鎖，沉住氣盯緊異常。',
     shareHeader: '最後一部電梯：偽人禁入',
+    alertJam: '⚡ 門卡住了！連按 關門！',
+    alertListenHold: '🔇 它在聽聲！別按關門，等它離開…',
+    alertListenSafe: '✓ 它離開了 — 現在關門！',
+    alertRebound: '⚠ 感應門異常回彈！快再按關門！',
+    alertFakeLobby: '這 不 是 一 樓',
+    btnJamMash: '連按！',
+    btnHoldStill: '別按！',
+    subliminalCurses: ['別回頭', '我進來了', '開門', '這不是一樓', '死'],
+    shaftLedGlitches: ['444F', '-1F', '00F', '死 F', '別回頭', 'ERR'],
     entities: BASE_ZH_HANT_ENTITIES,
   },
   'zh-Hans': {
@@ -434,6 +452,15 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     tipMissedChase: '提示：追逐战有时有 2 位活人连续冲入。',
     tipDoorEarly: '提示：门 100% 滑开后“关门”键才会解锁。',
     shareHeader: '最后一部电梯：伪人禁入',
+    alertJam: '⚡ 门卡住了！连按 关门！',
+    alertListenHold: '🔇 它在听声！别按关门，等它离开…',
+    alertListenSafe: '✓ 它离开了 — 现在关门！',
+    alertRebound: '⚠ 感应门异常回弹！快再按关门！',
+    alertFakeLobby: '这 不 是 一 楼',
+    btnJamMash: '连按！',
+    btnHoldStill: '别按！',
+    subliminalCurses: ['别回头', '我进来了', '开门', '这不是一楼', '死'],
+    shaftLedGlitches: ['444F', '-1F', '00F', '死 F', '别回头', 'ERR'],
     entities: BASE_ZH_HANS_ENTITIES,
   },
   en: {
@@ -521,6 +548,15 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     tipMissedChase: 'Tip: Chases can carry 2 survivors back-to-back.',
     tipDoorEarly: 'Tip: CLOSE unlocks only at 100% open.',
     shareHeader: 'The Last Elevator: Humans Only',
+    alertJam: '⚡ DOOR JAMMED! MASH CLOSE!',
+    alertListenHold: "🔇 IT HEARS THE MOTOR — DON'T PRESS!",
+    alertListenSafe: '✓ IT DRIFTED AWAY — CLOSE NOW!',
+    alertRebound: '⚠ SENSOR TRIPPED! DOOR REOPENING!',
+    alertFakeLobby: 'THIS IS NOT 1F',
+    btnJamMash: 'MASH!',
+    btnHoldStill: 'HOLD!',
+    subliminalCurses: ["DON'T LOOK BACK", "I'M INSIDE", 'LET ME IN', 'NOT 1F', 'RUN'],
+    shaftLedGlitches: ['444F', '-1F', '00F', 'DEAD', 'HELP', 'ERR'],
     entities: BASE_EN_ENTITIES,
   },
   ja: {
@@ -608,6 +644,15 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     tipMissedChase: 'ヒント：追跡は 2 人連続で走ってくる場合があります。',
     tipDoorEarly: 'ヒント：「閉」は全開後に有効になります。',
     shareHeader: '最後のエレベーター：偽物立入禁止',
+    alertJam: '⚡ ドア故障！閉ボタンを連打しろ！',
+    alertListenHold: '🔇 音を聴いている…押さずに待て！',
+    alertListenSafe: '✓ 去った — 今すぐ閉めろ！',
+    alertRebound: '⚠ センサー誤作動！扉が戻る！',
+    alertFakeLobby: 'ここは1階じゃない',
+    btnJamMash: '連打！',
+    btnHoldStill: '押すな',
+    subliminalCurses: ['振り返るな', '中にいる', '開けろ', '偽の1階', '死'],
+    shaftLedGlitches: ['444F', '-1F', '00F', '死 F', '助ケテ', 'ERR'],
     entities: BASE_EN_ENTITIES,
   },
 };

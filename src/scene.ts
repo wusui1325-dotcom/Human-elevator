@@ -88,6 +88,7 @@ const PSX_POST_FRAG = /* glsl */ `
   uniform float uTime;
   uniform float uGlitch;
   uniform float uHorrorPulse;
+  uniform float uInvert;
   uniform vec2 uRes;
   uniform vec3 uTint;
   varying vec2 vUv;
@@ -173,6 +174,12 @@ const PSX_POST_FRAG = /* glsl */ `
     // Extra crimson wash during breach/ambush
     col = mix(col, vec3(0.75, 0.05, 0.03), uHorrorPulse * 0.36);
 
+    // 1-frame analog-horror film-negative pulse on extreme shocks
+    if (uInvert > 0.01) {
+      vec3 inv = vec3(1.0) - col;
+      col = mix(col, inv * vec3(1.05, 0.85, 0.85), uInvert);
+    }
+
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
   }
 `;
@@ -248,6 +255,10 @@ export class ElevatorScene {
   private doorR2Open = 0;
   private hatchOpen = 0;
   private blackoutOn = false;
+  private emergencyLightOn = false;
+  private invertFlashTimer = 0;
+  private panicTilt = 0;
+  private targetPanicTilt = 0;
   private shakeIntensity = 0;
   private swayTime = 0;
   private descendVibration = 0;
@@ -302,6 +313,7 @@ export class ElevatorScene {
         uTime: { value: 0 },
         uGlitch: { value: 0 },
         uHorrorPulse: { value: 0 },
+        uInvert: { value: 0 },
         uRes: { value: new THREE.Vector2(rw, rh) },
         uTint: { value: new THREE.Vector3(1.0, 1.01, 0.99) },
       },
@@ -780,10 +792,16 @@ export class ElevatorScene {
     this.rightDoor.position.x = 0.42 + offset;
   }
 
-  public setButtonGlow(state: 'locked' | 'ready' | 'pressed'): void {
+  public setButtonGlow(state: 'locked' | 'ready' | 'pressed' | 'jammed' | 'listen'): void {
     if (state === 'locked') {
       this.diegeticBtnMat.emissive.setHex(0x000000);
       this.diegeticBtnMat.emissiveIntensity = 0.0;
+    } else if (state === 'jammed') {
+      this.diegeticBtnMat.emissive.setHex(0xff2218);
+      this.diegeticBtnMat.emissiveIntensity = 2.1;
+    } else if (state === 'listen') {
+      this.diegeticBtnMat.emissive.setHex(0x3a4854);
+      this.diegeticBtnMat.emissiveIntensity = 0.35;
     } else if (state === 'ready') {
       // Subtle realistic worn elevator button pale warm-yellow glow (微黃光)!
       this.diegeticBtnMat.emissive.setHex(0xf5d67a);
@@ -792,6 +810,24 @@ export class ElevatorScene {
       this.diegeticBtnMat.emissive.setHex(0xffe9a6);
       this.diegeticBtnMat.emissiveIntensity = 1.45;
     }
+  }
+
+  public setEmergencyLight(on: boolean): void {
+    this.emergencyLightOn = on;
+    if (!on && !this.blackoutOn && !this.isLobby) {
+      const p = ZONE_PALETTES[this.currentZone];
+      this.cabinLight.color.setHex(p.cabinLightColor);
+      this.cabinLight.intensity = p.cabinLightIntensity;
+    }
+  }
+
+  public triggerInvertFlash(duration = 0.075): void {
+    if (this.reduceScare) return;
+    this.invertFlashTimer = Math.max(this.invertFlashTimer, duration);
+  }
+
+  public setPanicTilt(tiltRad: number): void {
+    this.targetPanicTilt = this.reduceScare ? tiltRad * 0.25 : tiltRad;
   }
 
   public setDoorL2Cursed(cursed: boolean): void {
@@ -1014,6 +1050,15 @@ export class ElevatorScene {
       });
     }
 
+    if (this.emergencyLightOn && !this.isLobby) {
+      const pulse = 0.45 + 0.55 * Math.abs(Math.sin(this.flickerPhase * 9.5));
+      this.cabinLight.color.setHex(0xff1a12);
+      this.cabinLight.intensity = 6.5 * pulse;
+    }
+
+    this.invertFlashTimer = Math.max(0, this.invertFlashTimer - dt);
+    this.panicTilt += (this.targetPanicTilt - this.panicTilt) * Math.min(1, dt * 6.5);
+
     this.redAlertFlash = Math.max(0, this.redAlertFlash - dt * 1.8);
     this.glitchSpike = Math.max(0, this.glitchSpike - dt * 1.6);
 
@@ -1032,10 +1077,12 @@ export class ElevatorScene {
       this.baseLookAt.y + sy * 0.5,
       this.baseLookAt.z
     );
+    this.camera.rotation.z += this.panicTilt;
 
     this.postMat.uniforms.uTime.value = this.swayTime;
     this.postMat.uniforms.uGlitch.value = this.reduceScare ? this.glitchSpike * 0.25 : this.glitchSpike;
     this.postMat.uniforms.uHorrorPulse.value = this.reduceScare ? this.redAlertFlash * 0.22 : this.redAlertFlash;
+    this.postMat.uniforms.uInvert.value = this.reduceScare ? 0 : this.invertFlashTimer > 0 ? 0.92 : 0;
 
     this.renderer.setRenderTarget(this.renderTarget);
     this.renderer.render(this.scene, this.camera);
