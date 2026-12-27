@@ -35,6 +35,16 @@ export interface TranslationPack {
   reduceScareLabel: string;
   reduceScareDesc: string;
   warningSub: string;
+  warningGate: {
+    title: string;
+    lead: string;
+    item1: string;
+    item2: string;
+    item3: string;
+    epilepsy: string;
+    btnEnter: string;
+    btnLeave: string;
+  };
   howToTitle: string;
   howToTabs: { human: string; mimic: string; monster: string; chase: string };
   howToRules: {
@@ -288,6 +298,16 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     reduceScareLabel: '減弱驚嚇演出',
     reduceScareDesc: '降低血閃、晃動與突襲音效峰值',
     warningSub: '強烈建議開啟音效 · 含血腥剝皮、裂口、民俗與心理恐怖',
+    warningGate: {
+      title: '極度驚悚與健康安全警示',
+      lead: '本作品包含極端恐怖谷擬真影像、高分貝突發跳殺（Jumpscare）、壓迫性心理驚悚與令人不安的聲光演出。',
+      item1: '不適合心臟病、高血壓或其他心血管疾病患者遊玩。',
+      item2: '不適合心理承受能力較弱者、焦慮／創傷敏感者及孕婦。',
+      item3: '嚴禁老年人、幼童、小孩及心智尚未成熟之未成年人體驗。',
+      epilepsy: '⚠ 光敏性癲癇提示：畫面包含高頻強光閃爍、底片負片反轉與劇烈螢幕抖動。若您曾有光敏性癲癇或強光不適病史，請立即離開切勿進入。',
+      btnEnter: '確定進入',
+      btnLeave: '返回',
+    },
     howToTitle: '搭乘禁忌',
     howToTabs: { human: '活人', mimic: '血腥偽人', monster: '怪物', chase: '追殺' },
     howToRules: {
@@ -411,6 +431,16 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     reduceScareLabel: '减弱惊吓演出',
     reduceScareDesc: '降低血闪、晃动与突袭音效峰值',
     warningSub: '强烈建议开启音效 · 含血腥剥皮、裂口、民俗与心理恐怖',
+    warningGate: {
+      title: '极度惊悚与健康安全警示',
+      lead: '本作品包含极端恐怖谷拟真影像、高分贝突发跳杀（Jumpscare）、压迫性心理惊悚与令人不安的声光演出。',
+      item1: '不适合心脏病、高血压或其他心血管疾病患者游玩。',
+      item2: '不适合心理承受能力较弱者、焦虑／创伤敏感者及孕妇。',
+      item3: '严禁老年人、幼童、小孩及心智尚未成熟之未成年人体验。',
+      epilepsy: '⚠ 光敏性癫痫提示：画面包含高频强光闪烁、底片负片反转与剧烈屏幕抖动。若您曾有光敏性癫痫或强光不适病史，请立即离开切勿进入。',
+      btnEnter: '确定进入',
+      btnLeave: '返回',
+    },
     howToTitle: '搭乘禁忌',
     howToTabs: { human: '活人', mimic: '血腥伪人', monster: '怪物', chase: '追杀' },
     howToRules: {
@@ -514,6 +544,16 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     reduceScareLabel: 'Reduced Scare Mode',
     reduceScareDesc: 'Softens blood flashes, shake, and peak stings',
     warningSub: 'Audio recommended · Graphic gore mimics, body horror & jumpscares',
+    warningGate: {
+      title: 'EXTREME HORROR & HEALTH WARNING',
+      lead: 'This experience contains disturbing uncanny-valley imagery, loud sudden jumpscares, psychological distress, and intense audio-visual shocks.',
+      item1: 'NOT suitable for individuals with heart conditions, high blood pressure, or cardiovascular issues.',
+      item2: 'NOT suitable for those with low stress tolerance, severe anxiety, or trauma sensitivity.',
+      item3: 'Strictly NOT recommended for elderly individuals, young children, or minors.',
+      epilepsy: '⚠ PHOTOSENSITIVE EPILEPSY WARNING: Contains rapid flashing lights, film-negative inversions, and intense strobe effects. Leave immediately if you have a history of seizures or light sensitivity.',
+      btnEnter: 'Confirm & Enter',
+      btnLeave: 'Leave',
+    },
     howToTitle: 'Elevator Rules',
     howToTabs: { human: 'Humans', mimic: 'Gore Mimics', monster: 'Monsters', chase: 'Chases' },
     howToRules: {
@@ -617,6 +657,16 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     reduceScareLabel: '恐怖演出を軽減',
     reduceScareDesc: '血フラッシュ・揺れ・突発音を抑えます',
     warningSub: '音声オン推奨 · グロテスクな剥皮・裂口・ホラー表現を含みます',
+    warningGate: {
+      title: '極度の恐怖・健康に関する警告',
+      lead: '本作には強い不気味の谷表現、大音量のジャンプスケア、心理的圧迫感および激しい映像演出が含まれます。',
+      item1: '心臓疾患・高血圧などの持病をお持ちの方はプレイをお控えください。',
+      item2: '精神的な耐性が弱い方、強い不安や恐怖を感じやすい方には適しません。',
+      item3: '高齢者の方、乳幼児・小さなお子様のご利用は固くお断りいたします。',
+      epilepsy: '⚠ 光過敏性発作（てんかん）に関する注意：強い点滅、ネガ反転、激しい画面振動を含みます。光刺激による発作の既往がある方は直ちに退出してください。',
+      btnEnter: '同意して進む',
+      btnLeave: '戻る',
+    },
     howToTitle: '乗車ルール',
     howToTabs: { human: '人間', mimic: '血みどろ偽物', monster: '怪異', chase: '追跡' },
     howToRules: {

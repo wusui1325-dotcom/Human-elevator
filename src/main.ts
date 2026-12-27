@@ -101,6 +101,7 @@ class HumanElevatorApp {
   private binauralKnockCooldown = 14;
   private titleHauntTimer = 0;
   private titleHauntFired = false;
+  private warningAccepted = false;
   private emptyFloorAmbushArmed = false;
   private breachAct = 0;
   private breachStrobeAccum = 0;
@@ -134,6 +135,7 @@ class HumanElevatorApp {
 
   // DOM refs
   private readonly dom = {
+    screenWarningGate: document.getElementById('screen-warning-gate') as HTMLElement | null,
     screenTitle: el('screen-title'),
     screenEnding: el('screen-ending'),
     hudControls: el('hud-controls'),
@@ -296,6 +298,15 @@ class HumanElevatorApp {
       });
     });
 
+    const wgEnter = document.getElementById('btn-wg-enter');
+    if (wgEnter) {
+      wgEnter.addEventListener('click', () => {
+        this.warningAccepted = true;
+        this.audio.unlock();
+        this.dom.screenWarningGate?.classList.add('hidden');
+      });
+    }
+
     el('btn-enter').addEventListener('click', () => {
       this.audio.unlock();
       this.startRun(this.seed && !this.seed.startsWith('DAY-') && this.mode === 'standard' ? this.seed : undefined);
@@ -335,6 +346,7 @@ class HumanElevatorApp {
         return;
       }
       if (e.code === 'Space' || e.code === 'Enter') {
+        if (!this.warningAccepted) return;
         if (this.phase === 'title') {
           e.preventDefault();
           this.audio.unlock();
@@ -404,6 +416,19 @@ class HumanElevatorApp {
     el('btn-howto').textContent = tr.btnHowTo;
     el('btn-codex').textContent = tr.btnCodex;
     el('warning-sub').textContent = tr.warningSub;
+    const wg = tr.warningGate;
+    const setTxt = (id: string, txt: string) => {
+      const n = document.getElementById(id);
+      if (n) n.textContent = txt;
+    };
+    setTxt('wg-title', wg.title);
+    setTxt('wg-lead', wg.lead);
+    setTxt('wg-item-1', wg.item1);
+    setTxt('wg-item-2', wg.item2);
+    setTxt('wg-item-3', wg.item3);
+    setTxt('wg-epilepsy', wg.epilepsy);
+    setTxt('btn-wg-enter', wg.btnEnter);
+    setTxt('btn-wg-leave', wg.btnLeave);
 
     this.dom.hudRescuedLabel.textContent = tr.rescuedLabel;
     this.dom.btnCloseKey.textContent = tr.closeKeyHint;
@@ -1383,8 +1408,8 @@ class HumanElevatorApp {
 
     if (this.phase === 'title') {
       this.view.setDoorOpenProgress(0.36 + Math.sin(performance.now() * 0.0007) * 0.03);
-      this.titleHauntTimer += dt;
-      if (!this.titleHauntFired && this.titleHauntTimer >= 6.5 && !this.save.reduceScare) {
+      if (this.warningAccepted) this.titleHauntTimer += dt;
+      if (this.warningAccepted && !this.titleHauntFired && this.titleHauntTimer >= 6.5 && !this.save.reduceScare) {
         this.titleHauntFired = true;
         this.view.triggerInvertFlash(0.065);
         this.triggerUncannyJumpscare('peeper', 'flash', 130);

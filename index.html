@@ -122,6 +122,35 @@
       <!-- Subtle Toast Feedback -->
       <div id="toast-banner" class="toast-banner hidden" role="status" aria-live="polite"></div>
 
+      <!-- Full-Screen Opening Content, Health & Photosensitive Epilepsy Warning Gate -->
+      <section id="screen-warning-gate" class="warning-gate-overlay" role="alertdialog" aria-modal="true" aria-labelledby="wg-title">
+        <div class="warning-gate-card">
+          <div class="wg-icon-wrap" aria-hidden="true">
+            <svg class="wg-icon-svg" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M32 6L59 54H5L32 6Z" fill="#ff2e22" fill-opacity="0.18" stroke="#ffb82e" stroke-width="4" stroke-linejoin="round"/>
+              <rect x="29.5" y="22" width="5" height="18" rx="2.5" fill="#ffd25a"/>
+              <circle cx="32" cy="46.5" r="3.2" fill="#ffd25a"/>
+            </svg>
+          </div>
+          <h2 id="wg-title" class="wg-title">極度驚悚與健康安全警示</h2>
+          <p id="wg-lead" class="wg-lead">
+            本作品包含極端恐怖谷擬真影像、高分貝突發跳殺（Jumpscare）、壓迫性心理驚悚與令人不安的聲光演出。
+          </p>
+          <ul class="wg-list">
+            <li id="wg-item-1">不適合心臟病、高血壓或其他心血管疾病患者遊玩。</li>
+            <li id="wg-item-2">不適合心理承受能力較弱者、焦慮／創傷敏感者及孕婦。</li>
+            <li id="wg-item-3">嚴禁老年人、幼童、小孩及心智尚未成熟之未成年人體驗。</li>
+          </ul>
+          <p id="wg-epilepsy" class="wg-epilepsy">
+            ⚠ 光敏性癲癇提示：畫面包含高頻強光閃爍、底片負片反轉與劇烈螢幕抖動。若您或家人曾有光敏性癲癇、痙攣或強光不適病史，請立即離開切勿進入。
+          </p>
+          <div class="wg-actions">
+            <button id="btn-wg-enter" class="wg-btn wg-btn-enter" type="button">確定進入</button>
+            <a id="btn-wg-leave" class="wg-btn wg-btn-leave" href="https://www.google.com">返回</a>
+          </div>
+        </div>
+      </section>
+
       <!-- Title Overlay (transparent backdrop revealing cracked elevator door & corridor) -->
       <section id="screen-title" class="screen-overlay screen-title">
         <div class="title-content">
