@@ -8,6 +8,7 @@ export type GamePhase =
   | 'opening'
   | 'active'
   | 'closing'
+  | 'post_close_stall'
   | 'stowaway'
   | 'jumpscare'
   | 'ending';

@@ -1103,57 +1103,151 @@ export class ElevatorAudio {
     });
   }
 
-  /** Heavy hollow steel elevator-door pounding & metallic reverberant shudder */
+  /** Terrifying multi-layered feral door pounding: hollow steel sub-boom + sheet-metal denting/buckling warp + track rattle */
   playDoorBang(hits = 2): void {
     if (!this.ctx || !this.dryBus || !this.noiseBuffer) return;
     const now = this.ctx.currentTime;
     const scale = this.reduceScare ? 0.5 : 1.0;
 
+    // Uneven, frantic, predatory slam cadence (e.g. BAM-BAM... BAM!)
+    let acc = 0;
     for (let h = 0; h < hits; h++) {
-      const t = now + h * (0.15 + Math.random() * 0.08);
+      if (h > 0) {
+        acc += h === 1 ? 0.12 + Math.random() * 0.05 : 0.19 + Math.random() * 0.09;
+      }
+      const t = now + acc;
+      const pan = (h % 2 === 0 ? -0.35 : 0.35) + (Math.random() - 0.5) * 0.2;
+
+      // 1) Chest-rattling hollow steel cabinet sub-impact (142Hz -> 18Hz)
       const boom = this.ctx.createOscillator();
       const bg = this.ctx.createGain();
       boom.type = 'sine';
-      boom.frequency.setValueAtTime(124 + Math.random() * 20, t);
-      boom.frequency.exponentialRampToValueAtTime(20, t + 0.38);
-      bg.gain.setValueAtTime(0.68 * scale, t);
-      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.44);
+      boom.frequency.setValueAtTime(142 + Math.random() * 24, t);
+      boom.frequency.exponentialRampToValueAtTime(18, t + 0.42);
+      bg.gain.setValueAtTime(0.84 * scale, t);
+      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.48);
       boom.connect(bg);
-      this.routeOut(bg, 0.62);
+      this.routeOut(bg, 0.65, pan * 0.5);
       boom.start(t);
-      boom.stop(t + 0.46);
+      boom.stop(t + 0.5);
 
-      // Hollow steel sheet ring harmonics
-      [235, 392].forEach((rf) => {
-        const ring = this.ctx!.createOscillator();
-        const rg = this.ctx!.createGain();
-        ring.type = 'triangle';
-        ring.frequency.setValueAtTime(rf + h * 15, t);
-        ring.frequency.exponentialRampToValueAtTime(rf * 0.58, t + 0.22);
-        rg.gain.setValueAtTime(0.11 * scale, t);
-        rg.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
-        ring.connect(rg);
-        this.routeOut(rg, 0.65);
-        ring.start(t);
-        ring.stop(t + 0.26);
-      });
+      // 2) Sheet-metal oil-canning / dent-buckling FM warp groan (metallic plate bending inward!)
+      const buckleCar = this.ctx.createOscillator();
+      const buckleMod = this.ctx.createOscillator();
+      const buckleModG = this.ctx.createGain();
+      buckleCar.type = 'sawtooth';
+      buckleMod.type = 'sine';
+      const baseF = 185 + h * 28 + Math.random() * 30;
+      buckleCar.frequency.setValueAtTime(baseF, t);
+      buckleCar.frequency.exponentialRampToValueAtTime(baseF * 1.48, t + 0.055);
+      buckleCar.frequency.exponentialRampToValueAtTime(baseF * 0.62, t + 0.36);
+      buckleMod.frequency.setValueAtTime(baseF * 1.414, t);
+      buckleModG.gain.setValueAtTime(baseF * 0.9, t);
+      buckleModG.gain.exponentialRampToValueAtTime(12, t + 0.35);
 
+      const buckleBp = this.ctx.createBiquadFilter();
+      buckleBp.type = 'bandpass';
+      buckleBp.Q.value = 4.2;
+      buckleBp.frequency.setValueAtTime(640, t);
+      buckleBp.frequency.exponentialRampToValueAtTime(210, t + 0.36);
+
+      const buckleG = this.ctx.createGain();
+      buckleG.gain.setValueAtTime(0.001, t);
+      buckleG.gain.linearRampToValueAtTime(0.22 * scale, t + 0.008);
+      buckleG.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+
+      buckleMod.connect(buckleModG);
+      buckleModG.connect(buckleCar.frequency);
+      buckleCar.connect(buckleBp);
+      buckleBp.connect(buckleG);
+      this.routeOut(buckleG, 0.72, pan);
+      buckleMod.start(t);
+      buckleCar.start(t);
+      buckleMod.stop(t + 0.4);
+      buckleCar.stop(t + 0.4);
+
+      // 3) Violent palm/flesh-against-steel slap + high-frequency door-track rattle
       const src = this.ctx.createBufferSource();
       src.buffer = this.noiseBuffer;
       const bp = this.ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.Q.value = 3.2;
-      bp.frequency.setValueAtTime(760, t);
-      bp.frequency.exponentialRampToValueAtTime(240, t + 0.24);
+      bp.Q.value = 2.4;
+      bp.frequency.setValueAtTime(1450, t);
+      bp.frequency.exponentialRampToValueAtTime(260, t + 0.28);
       const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(0.38 * scale, t);
-      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      ng.gain.setValueAtTime(0.52 * scale, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
       src.connect(bp);
       bp.connect(ng);
-      this.routeOut(ng, 0.55);
+      this.routeOut(ng, 0.62, pan);
       src.start(t);
-      src.stop(t + 0.3);
+      src.stop(t + 0.34);
+
+      // 4) Secondary loose-door-track metallic clatter echo (55ms after impact)
+      const rattle = this.ctx.createBufferSource();
+      rattle.buffer = this.noiseBuffer;
+      const rHp = this.ctx.createBiquadFilter();
+      rHp.type = 'highpass';
+      rHp.frequency.value = 2100;
+      const rg = this.ctx.createGain();
+      rg.gain.setValueAtTime(0.001, t + 0.045);
+      rg.gain.linearRampToValueAtTime(0.16 * scale, t + 0.06);
+      rg.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      rattle.connect(rHp);
+      rHp.connect(rg);
+      this.routeOut(rg, 0.55, -pan);
+      rattle.start(t + 0.045);
+      rattle.stop(t + 0.24);
     }
+  }
+
+  /** Eerie bone-chilling metal-seam scrape + sudden screech when pale fingers pry open the sealed doors! */
+  playDoorPryCreak(): void {
+    if (!this.ctx || !this.dryBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const scale = this.reduceScare ? 0.5 : 1.0;
+
+    // 1) Sharp fingernails-on-steel-seam scrape
+    const scrape = this.ctx.createBufferSource();
+    scrape.buffer = this.noiseBuffer;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 9.5;
+    bp.frequency.setValueAtTime(2600, now);
+    bp.frequency.linearRampToValueAtTime(3800, now + 0.18);
+    bp.frequency.exponentialRampToValueAtTime(1200, now + 0.68);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime(0.32 * scale, now + 0.04);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+    scrape.connect(bp);
+    bp.connect(sg);
+    this.routeOut(sg, 0.65);
+    scrape.start(now);
+    scrape.stop(now + 0.75);
+
+    // 2) Groaning steel hydraulic door forced open against its lock
+    [138, 196, 311.13].forEach((f, idx) => {
+      const osc = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      osc.type = idx === 0 ? 'sawtooth' : 'triangle';
+      osc.frequency.setValueAtTime(f, now);
+      osc.frequency.exponentialRampToValueAtTime(f * (idx % 2 === 0 ? 1.32 : 0.78), now + 0.75);
+      const flt = this.ctx!.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.Q.value = 4.5;
+      flt.frequency.value = f * 2.2;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.14 * scale, now + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.78);
+      osc.connect(flt);
+      flt.connect(g);
+      this.routeOut(g, 0.68, idx === 1 ? -0.4 : 0.4);
+      osc.start(now);
+      osc.stop(now + 0.8);
+    });
+
+    this.playUncannyJumpscare('micro');
   }
 
   /** Full-scale nightmare breach stinger (6-layer waterphone + formant scream + sub-slam) */

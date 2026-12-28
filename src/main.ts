@@ -18,6 +18,8 @@ import type {
   ActiveEntitySpec,
   EncounterRecord,
   EndingType,
+  EntityCategory,
+  EntityVariant,
   FloorPlan,
   GameMode,
   GamePhase,
@@ -29,8 +31,9 @@ import type {
 } from './types';
 
 const DOOR_OPEN_DURATION = 0.78;
-const DOOR_CLOSE_DURATION = 0.42;
-const FLOOR_STEP_DURATION = 0.52;
+const DOOR_CLOSE_DURATION = 0.72;
+const CLOSE_INVINCIBLE_AFTER = 0.6;
+const FLOOR_STEP_DURATION = 2.75;
 const BOARD_Z = -0.1;
 const BREACH_Z = -0.05;
 
@@ -110,6 +113,16 @@ class HumanElevatorApp {
   private cabinHauntCooldown = 9;
   private phantomOpenTimer = 0;
   private endingHauntTimeout: number | null = null;
+  private closingElapsed = 0;
+  private stallTimer = 0;
+  private seamPryActive = false;
+  private seamPryHitsRemaining = 0;
+  private seamPryCreakCooldown = 0;
+  private seamPryThreatVariant: EntityVariant = 'door_peeker';
+  private seamPryThreatCategory: EntityCategory = 'monster';
+  private seamPryPendingFloorIdx = 0;
+  private isPageHidden = false;
+  private lastRenderTime = 0;
 
   private runElapsedSec = 0;
   private savedCount = 0;
@@ -246,6 +259,7 @@ class HumanElevatorApp {
       './sprites/uncanny_shatter_lens.png',
     ].forEach((u) => {
       const img = new Image();
+      img.decoding = 'async';
       img.src = u;
     });
 
@@ -256,6 +270,17 @@ class HumanElevatorApp {
   private bindEvents(): void {
     window.addEventListener('resize', () => {
       this.view.resize(window.innerWidth, window.innerHeight);
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      this.isPageHidden = document.hidden;
+      if (this.isPageHidden) {
+        cancelAnimationFrame(this.rafId);
+      } else {
+        this.lastFrameTime = performance.now();
+        this.lastRenderTime = 0;
+        this.rafId = requestAnimationFrame(this.loop);
+      }
     });
 
     this.dom.langSelect.addEventListener('change', () => {
@@ -351,7 +376,7 @@ class HumanElevatorApp {
           e.preventDefault();
           this.audio.unlock();
           this.startRun();
-        } else if (this.phase === 'active' || this.phase === 'opening' || this.phase === 'stowaway' || (this.phase === 'closing' && this.isDoorJammed)) {
+        } else if (this.phase === 'active' || this.phase === 'opening' || this.phase === 'stowaway' || (this.phase === 'post_close_stall' && this.seamPryActive) || (this.phase === 'closing' && this.isDoorJammed)) {
           e.preventDefault();
           this.audio.unlock();
           this.handleCloseInput();
@@ -644,6 +669,11 @@ class HumanElevatorApp {
   private resetFloorHorrorStates(): void {
     this.jamRemaining = 0;
     this.isDoorJammed = false;
+    this.closingElapsed = 0;
+    this.stallTimer = 0;
+    this.seamPryActive = false;
+    this.seamPryHitsRemaining = 0;
+    this.seamPryCreakCooldown = 0;
     this.reboundDone = false;
     this.strobePhaseTimer = 0;
     this.strobeDark = false;
@@ -753,7 +783,7 @@ class HumanElevatorApp {
     // Begin descending smoothly from 50F straight to 49F
     this.floorIdx = 1;
     this.phase = 'descending';
-    this.descendTimer = 0.55;
+    this.descendTimer = 0.95;
     this.view.setDescendVibration(1);
     this.audio.setMoving(true);
     this.updateCloseButtonUI();
@@ -820,6 +850,10 @@ class HumanElevatorApp {
       btn.classList.add('is-jammed');
       this.dom.btnCloseLabel.textContent = `${tr.btnEject} (${this.stowawayEjectRemaining})`;
       this.view.setButtonGlow('jammed');
+    } else if (this.phase === 'post_close_stall' && this.seamPryActive) {
+      btn.classList.add('is-jammed');
+      this.dom.btnCloseLabel.textContent = `${tr.btnPryMash} (${this.seamPryHitsRemaining})`;
+      this.view.setButtonGlow('jammed');
     } else if (this.phase === 'closing' && this.isDoorJammed) {
       btn.classList.add('is-jammed');
       this.dom.btnCloseLabel.textContent = `${tr.btnJamMash} (${this.jamRemaining})`;
@@ -862,6 +896,37 @@ class HumanElevatorApp {
       void this.dom.btnClose.offsetWidth;
       this.dom.btnClose.classList.add('is-locked-bump');
       this.showToast(this.t().toastDoorLocked, 'neutral', 950);
+      return;
+    }
+
+    // MASH TO SLAM SHUT AGAINST FINGERS PRYING THE DOOR SEAM!
+    if (this.phase === 'post_close_stall') {
+      if (!this.seamPryActive) return;
+      this.seamPryHitsRemaining = Math.max(0, this.seamPryHitsRemaining - 1);
+      this.audio.playJamForceHit();
+      this.doorProgress = Math.max(0.02, this.doorProgress - 0.11);
+      this.view.setDoorOpenProgress(this.doorProgress);
+      this.view.triggerDoorImpact(0.65, false);
+      this.dom.btnClose.classList.add('is-pressed');
+      window.setTimeout(() => this.dom.btnClose.classList.remove('is-pressed'), 80);
+
+      if (this.seamPryHitsRemaining <= 0) {
+        this.seamPryActive = false;
+        this.doorProgress = 0;
+        this.view.setDoorOpenProgress(0);
+        this.view.setDoorClaws(false);
+        this.view.setEmergencyLight(false);
+        this.audio.playEjectSlam();
+        this.audio.playDoorBang(2);
+        this.audio.playBlockedSafe();
+        this.view.triggerDoorImpact(1.15, true);
+        this.showHorrorAlert(null);
+        this.showToast(this.t().toastSeamSlam, 'blocked', 1650);
+        this.blockedThreats++;
+        this.beginPostCloseDescent(this.seamPryPendingFloorIdx, false);
+        return;
+      }
+      this.updateCloseButtonUI();
       return;
     }
 
@@ -956,6 +1021,7 @@ class HumanElevatorApp {
     const plan = this.floors[this.floorIdx];
     this.phase = 'closing';
     this.phaseTimer = 0;
+    this.closingElapsed = 0;
     if (plan?.jamHits && plan.jamHits > 0 && !this.isDoorJammed) {
       this.jamRemaining = plan.jamHits;
     }
@@ -1109,48 +1175,85 @@ class HumanElevatorApp {
         blockedThreat ? 'blocked' : savedOnFloor > 0 ? 'saved' : missedOnFloor > 0 ? 'missed' : 'empty',
     });
 
+    // Capture threat details BEFORE clearing floor entities (for potential post-close seam-pry ambush!)
+    const closestThreatEnt = this.spawned.find((e) => e.spec.category !== 'human' && !e.hasBreached);
     this.clearFloorEntities();
 
-    // Advance downward
-    this.floorIdx++;
+    const nextFloorIdx = this.floorIdx + 1;
+
+    // LAST-SECOND CLOSE STALL AMBUSH: Elevator refuses to move -> 2s dead silence -> fingers slide into door seam & pry open!
+    const shouldStallPry =
+      blockedThreat &&
+      !this.pendingStowawayVariant &&
+      !plan.isFakeLobby &&
+      plan.floor <= 45 &&
+      plan.floor >= 3 &&
+      (nearDoorThreat ? Math.random() < 0.42 : Math.random() < 0.25);
+
+    if (shouldStallPry) {
+      this.phantomSlamTimer = -1;
+      this.phase = 'post_close_stall';
+      this.stallTimer = 2.0;
+      this.seamPryActive = false;
+      this.seamPryHitsRemaining = 5;
+      this.seamPryCreakCooldown = 0;
+      this.seamPryThreatVariant = closestThreatEnt?.spec.variant ?? 'door_peeker';
+      this.seamPryThreatCategory = closestThreatEnt?.spec.category ?? 'monster';
+      this.seamPryPendingFloorIdx = nextFloorIdx;
+      this.doorProgress = 0;
+      this.view.setDoorOpenProgress(0);
+      this.view.setDescendVibration(0);
+      this.audio.setMoving(false);
+      this.audio.setDeadSilence(true);
+      this.updateCloseButtonUI();
+      return;
+    }
+
+    this.beginPostCloseDescent(nextFloorIdx, true);
+  }
+
+  private beginPostCloseDescent(nextFloorIdx: number, allowFakeCrash: boolean): void {
+    const prevPlan = this.floors[this.floorIdx];
+    this.floorIdx = nextFloorIdx;
     const nextPlan = this.floors[this.floorIdx];
     const hasShaftEvent = nextPlan?.shaftEventBefore && nextPlan.shaftEventBefore !== 'none';
     this.shaftEventFired = false;
     this.shaftScratch2Timer = -1;
-    this.pendingStowawayVariant = undefined;
     this.stowawayTriggerTimer = -1;
     this.stowawayEjectRemaining = 0;
     this.stowawayTimeLeft = 0;
-    this.fakeCrashCount = 0;
     this.fakeCrashTimer = -1;
     this.fakeCrashArmed = false;
-    this.binauralKnockCooldown = 11;
     this.setCursedTabTitle(false);
 
     if (this.pendingStowawayVariant) {
-      this.stowawayTriggerTimer = 0.48;
+      this.stowawayTriggerTimer = 0.65;
     }
     const triggerFakeCrash =
+      allowFakeCrash &&
       !this.pendingStowawayVariant &&
       !this.save.reduceScare &&
       this.fakeCrashCount < 2 &&
-      plan.floor <= 36 &&
-      plan.floor >= 8 &&
+      prevPlan &&
+      prevPlan.floor <= 36 &&
+      prevPlan.floor >= 8 &&
       Math.random() < 0.14;
     if (triggerFakeCrash) {
       this.fakeCrashCount++;
       this.fakeCrashArmed = true;
-      this.fakeCrashTimer = 0.45;
+      this.fakeCrashTimer = 0.65;
     }
 
     this.phase = 'descending';
+    // +2-3s elevator travel time so descent tension & cabin hauntings breathe naturally!
+    const travelJitter = Math.random() * 0.65;
     this.descendTimer = this.pendingStowawayVariant
-      ? 2.2
+      ? 2.85
       : triggerFakeCrash
-        ? 2.55
+        ? 3.1
         : hasShaftEvent
-          ? 1.55
-          : FLOOR_STEP_DURATION + (this.phantomSlamTimer > 0 ? 0.38 : 0);
+          ? 3.15
+          : FLOOR_STEP_DURATION + travelJitter + (this.phantomSlamTimer > 0 ? 0.35 : 0);
     this.view.setDescendVibration(1);
     this.audio.setMoving(true);
     this.updateCloseButtonUI();
@@ -1545,7 +1648,7 @@ class HumanElevatorApp {
       }
 
       // MID-SHAFT HAUNTING EVENTS BETWEEN FLOORS!
-      if (plan?.shaftEventBefore && plan.shaftEventBefore !== 'none' && !this.shaftEventFired && this.descendTimer < 1.15) {
+      if (plan?.shaftEventBefore && plan.shaftEventBefore !== 'none' && !this.shaftEventFired && this.descendTimer < 1.95) {
         this.shaftEventFired = true;
         const glitches = this.t().shaftLedGlitches;
         if (plan.shaftEventBefore === 'cable_drop') {
@@ -1809,7 +1912,7 @@ class HumanElevatorApp {
 
         if (ent.elapsed < s.appearDelay) continue;
 
-        // Special interactive origin animations
+        // Special interactive origin animations (with explicit exited/landed flags so monsters can NEVER get stuck!)
         if (s.origin === 'door_l2') {
           if (!ent.doorL2Triggered) {
             ent.doorL2Triggered = true;
@@ -1822,11 +1925,17 @@ class HumanElevatorApp {
             ent.root.visible = true;
           }
           this.doorL2Open = Math.min(1, this.doorL2Open + dt * (s.isCursedL2 ? 3.8 : 2.2));
-          if (ent.root.position.x < -0.04) {
-            ent.root.position.x = Math.min(0, ent.root.position.x + dt * (s.isCursedL2 ? 2.4 : 1.7));
+          if (!ent.doorL2Exited) {
+            ent.root.position.x = Math.min(0, ent.root.position.x + dt * (s.isCursedL2 ? 2.6 : 1.9));
             ent.root.rotation.y = 0;
-            animateEntity(ent, dt);
-            continue;
+            if (ent.root.position.x >= -0.04) {
+              ent.root.position.x = 0;
+              ent.activeLaneX = 0;
+              ent.doorL2Exited = true;
+            } else {
+              animateEntity(ent, dt);
+              continue;
+            }
           }
           ent.root.rotation.y = 0;
         } else if (s.origin === 'door_r2') {
@@ -1837,12 +1946,18 @@ class HumanElevatorApp {
             this.view.triggerRedAlert(0.55);
             ent.root.visible = true;
           }
-          this.doorR2Open = Math.min(1, this.doorR2Open + dt * 5.0);
-          if (ent.root.position.x > 0.04) {
-            ent.root.position.x = Math.max(0, ent.root.position.x - dt * 2.8);
+          this.doorR2Open = Math.min(1, this.doorR2Open + dt * 5.2);
+          if (!ent.doorR2Exited) {
+            ent.root.position.x = Math.max(0, ent.root.position.x - dt * 3.0);
             ent.root.rotation.y = 0;
-            animateEntity(ent, dt);
-            continue;
+            if (ent.root.position.x <= 0.04) {
+              ent.root.position.x = 0;
+              ent.activeLaneX = 0;
+              ent.doorR2Exited = true;
+            } else {
+              animateEntity(ent, dt);
+              continue;
+            }
           }
           ent.root.rotation.y = 0;
         } else if (s.origin === 'ceiling') {
@@ -1857,9 +1972,14 @@ class HumanElevatorApp {
             }
           }
           this.hatchOpen = Math.min(1, this.hatchOpen + dt * 6.0);
-          if (ent.root.position.y > 0.02) {
-            ent.root.position.y = Math.max(0, ent.root.position.y - dt * 8.6);
-            continue;
+          if (!ent.hatchLanded) {
+            ent.root.position.y = Math.max(0, ent.root.position.y - dt * 8.8);
+            if (ent.root.position.y <= 0.02) {
+              ent.root.position.y = 0;
+              ent.hatchLanded = true;
+            } else {
+              continue;
+            }
           }
         }
 
@@ -1999,6 +2119,9 @@ class HumanElevatorApp {
 
     if (this.phase === 'closing') {
       this.runElapsedSec += dt;
+      if (!this.isDoorJammed) {
+        this.closingElapsed += dt;
+      }
 
       // DOOR JAM MECHANIC! Stalls halfway at doorProgress <= 0.52 and forces rapid mashing!
       if (!this.isDoorJammed && this.jamRemaining > 0 && this.doorProgress <= 0.54) {
@@ -2041,8 +2164,8 @@ class HumanElevatorApp {
           this.phase = 'active';
           for (const ent of this.spawned) {
             if (ent.spec.category !== 'human' && !ent.hasBreached) {
-              ent.root.position.z = Math.min(-2.15, ent.root.position.z + 2.8);
-              ent.spec.speed = Math.max(ent.spec.speed, 3.05);
+              ent.root.position.z = Math.min(-3.4, ent.root.position.z + 1.8);
+              ent.spec.speed = Math.max(ent.spec.speed, 2.75);
             }
           }
           this.updateCloseButtonUI();
@@ -2066,8 +2189,16 @@ class HumanElevatorApp {
           this.dom.hudRescuedNum.textContent = String(this.savedCount);
           this.audio.playSavedConfirm();
           this.discover(ent.spec.variant);
-        } else if (ent.spec.category !== 'human' && ent.root.position.z >= BREACH_Z && this.doorProgress > 0.32) {
-          if (!this.isMoodAllowedEntity(ent.spec)) {
+        } else if (ent.spec.category !== 'human' && ent.root.position.z >= BREACH_Z) {
+          // 0.6s CLOSE INVINCIBILITY FRAMES: once closing has run >= 0.60s (and not jammed), monster CANNOT enter!
+          if (!this.isDoorJammed && this.closingElapsed >= CLOSE_INVINCIBLE_AFTER) {
+            ent.root.position.z = -0.35;
+            if (!this.lastFrameFakeoutFired) {
+              this.lastFrameFakeoutFired = true;
+              this.audio.playDoorBang(2);
+              this.view.triggerDoorImpact(1.1, true);
+            }
+          } else if (this.doorProgress > 0.24 && !this.isMoodAllowedEntity(ent.spec)) {
             this.triggerBreach(ent);
             return;
           }
@@ -2097,6 +2228,74 @@ class HumanElevatorApp {
 
       if (!this.isDoorJammed && this.doorProgress <= 0) {
         this.evaluateFloorClose();
+      }
+      return;
+    }
+
+    if (this.phase === 'post_close_stall') {
+      this.runElapsedSec += dt;
+      if (!this.seamPryActive) {
+        this.stallTimer -= dt;
+        // Suffocating 2-second silence while elevator refuses to move...
+        this.heartbeatCooldown = Math.max(0, this.heartbeatCooldown - dt);
+        if (this.heartbeatCooldown <= 0) {
+          this.audio.playHeartbeat();
+          this.heartbeatCooldown = 0.85;
+        }
+        if (this.stallTimer <= 0) {
+          // SUDDENLY pale fingers slide into the sealed door seam & start prying the steel doors open!
+          this.seamPryActive = true;
+          this.seamPryCreakCooldown = 0.55;
+          this.doorProgress = 0.07;
+          this.view.setDoorOpenProgress(this.doorProgress);
+          this.view.setDoorClaws(true);
+          this.view.setEmergencyLight(true);
+          this.view.triggerDoorImpact(1.25, true);
+          this.view.triggerShake(0.95);
+          this.view.triggerRedAlert(0.85);
+          this.view.triggerInvertFlash(0.085);
+          this.audio.setDeadSilence(false);
+          this.audio.playDoorPryCreak();
+          this.audio.playShepardTension(2.6);
+          this.setCursedTabTitle(true);
+          this.updateVhsClock('DOOR PRYING');
+          this.showHorrorAlert(this.t().alertSeamPry, 'danger');
+          this.updateCloseButtonUI();
+        }
+      } else {
+        // Monster continuously pries the steel doors open unless player frantically mashes Close!
+        this.doorProgress = Math.min(0.62, this.doorProgress + dt * 0.195);
+        this.view.setDoorOpenProgress(this.doorProgress);
+        this.view.setPanicTilt((Math.sin(this.runElapsedSec * 20) > 0 ? 1 : -1) * (0.04 + this.doorProgress * 0.12));
+
+        this.seamPryCreakCooldown -= dt;
+        if (this.seamPryCreakCooldown <= 0) {
+          this.seamPryCreakCooldown = 0.62;
+          this.audio.playDoorBang(1);
+          this.view.triggerDoorImpact(0.75, false);
+        }
+
+        if (this.doorProgress >= 0.56) {
+          // Failed to mash fast enough — doors ripped wide open into full breach!
+          this.seamPryActive = false;
+          this.view.setDoorClaws(false);
+          this.showHorrorAlert(null);
+          const prySpec: ActiveEntitySpec = {
+            id: 'seam_pry_breach',
+            category: this.seamPryThreatCategory,
+            variant: this.seamPryThreatVariant,
+            startZ: 0.9,
+            speed: 0,
+            appearDelay: 0,
+            origin: 'corridor',
+            running: false,
+            revealZ: 0,
+            laneX: 0,
+          };
+          const se = spawnEntity(prySpec, this.sprites);
+          this.triggerBreach(se);
+          return;
+        }
       }
       return;
     }
@@ -2191,6 +2390,13 @@ class HumanElevatorApp {
   }
 
   private readonly loop = (now: number): void => {
+    if (this.isPageHidden) return;
+    // Frame-pace to ~48fps max so 120Hz phones/tablets cut GPU power & heat by >55% while staying silky smooth!
+    if (this.lastRenderTime > 0 && now - this.lastRenderTime < 20.4) {
+      this.rafId = requestAnimationFrame(this.loop);
+      return;
+    }
+    this.lastRenderTime = now;
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
     this.tick(dt);

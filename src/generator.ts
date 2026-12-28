@@ -203,7 +203,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
     { type: 'human_l2' },
     { type: 'silent_ambush', silentOutcome: 'late_survivor' },
     { type: 'chase', doubleChase: false },
-    { type: 'jammed_door', jamHits: 3, monsterVariant: nextMonster() },
+    { type: 'blackout_rush', monsterVariant: nextMonster() },
     { type: 'bait_and_switch', monsterVariant: nextMonster() },
     { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS) },
     { type: 'ceiling_crawler', monsterVariant: rng.pick(['skin_crawler', 'quad_sprint', 'ceiling_drop']) },
@@ -223,7 +223,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
     { type: 'silent_ambush', silentOutcome: 'ceiling_snap' },
     { type: 'mixed_trio', mimicVariant: nextMimic(), anomaly: 'wall_eyes' },
     { type: 'double_mimic', mimicVariant: nextMimic() },
-    { type: 'jammed_door', jamHits: 3, monsterVariant: nextMonster() },
+    { type: 'jammed_door', jamHits: 2, monsterVariant: nextMonster() },
   ];
 
   // ACT 3: 23F..11F (13 floors) — System betrayal: Fake 1F Lobby Mirage, Wall Eyes, Ceiling Crawler, Blood Fog & Cursed UI!
@@ -235,7 +235,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
     { type: 'human_l2' },
     { type: 'listen_freeze', monsterVariant: rng.pick(LISTEN_MONSTERS) },
     { type: 'blood_fog_rush', monsterVariant: nextMonster(), anomaly: 'blood_fog' },
-    { type: 'sensor_rebound', monsterVariant: nextMonster() },
+    { type: 'mimic_l2', mimicVariant: nextMimic() },
     { type: 'double_ambush', anomaly: 'ghost_loop' },
     { type: 'silent_ambush', silentOutcome: 'peeker_flash' },
     { type: 'bait_and_switch', monsterVariant: nextMonster(), cursedButtonText: true },
@@ -245,7 +245,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
 
   // ACT 4: 10F..2F (9 floors) — Hellish Nightmare Overdrive climax: every single floor is lethal & distinct!
   const act4Raw: SlotSpec[] = [
-    { type: 'jammed_door', jamHits: 4, monsterVariant: nextMonster(), cursedButtonText: true },
+    { type: 'jammed_door', jamHits: 3, monsterVariant: nextMonster(), cursedButtonText: true },
     { type: 'stowaway_betrayal', mimicVariant: rng.pick(['skinned_face', 'centipede_mouth', 'spider_head', 'corrupted_priest']) },
     { type: 'strobe_stalker', monsterVariant: rng.pick(STROBE_MONSTERS), anomaly: 'wall_eyes' },
     { type: 'sensor_rebound', monsterVariant: nextMonster() },
@@ -504,7 +504,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         const mainH = rng.pick(HUMAN_POOL);
         entities = [
           makeHuman(mainH, { laneX: 0.28, startZ: -8.2, speed: 2.65, appearDelay: 0 }),
-          makeHuman(hv, { origin: 'door_l2', startZ: -6.25, laneX: -1.55, appearDelay: 1.45, speed: 2.4 }),
+          makeHuman(hv, { origin: 'door_l2', startZ: -6.25, laneX: 0, appearDelay: 1.45, speed: 2.4 }),
         ];
         potential = 2;
         break;
@@ -517,7 +517,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
           makeMimic(mv, {
             origin: 'door_l2',
             startZ: -6.25,
-            laneX: -1.55,
+            laneX: 0,
             appearDelay: 1.55,
             speed: 2.75,
             isCursedL2: true,
@@ -591,28 +591,31 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
         break;
       }
       case 'jammed_door': {
-        // Door motor stalls halfway when closing -> player must frantically mash Close!
+        // Door motor stalls halfway when closing -> player must frantically mash Close (fair startZ, never opening-scare!)
         const mon = slot.monsterVariant ?? nextMonster();
-        jamHits = slot.jamHits ?? 3;
+        jamHits = slot.jamHits ?? 2;
         entities = [
           makeMonster(mon, {
-            startZ: -8.6,
-            speed: 2.35,
-            appearDelay: 0,
+            origin: 'corridor',
+            startZ: -11.4,
+            speed: 2.15,
+            appearDelay: 0.12,
             isFrameZero: false,
           }),
         ];
         break;
       }
       case 'sensor_rebound': {
-        // Door closes to 82%, then obstruction sensor BEEPS and snaps the door back open with the monster right there!
+        // Door closes to 82%, then obstruction sensor BEEPS and snaps the door back open (fair distance, no cheap frame-0 rebound!)
         const mon = slot.monsterVariant ?? nextMonster();
         hasRebound = true;
         entities = [
           makeMonster(mon, {
-            startZ: -9.6,
-            speed: 2.45,
-            appearDelay: 0,
+            origin: 'corridor',
+            startZ: -11.8,
+            speed: 2.18,
+            appearDelay: 0.12,
+            isFrameZero: false,
           }),
         ];
         break;
@@ -679,7 +682,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
             makeHuman(hv, {
               origin: 'door_l2',
               startZ: -6.25,
-              laneX: -1.55,
+              laneX: 0,
               appearDelay: silentDelay,
               speed: 3.1,
               running: true,
@@ -760,7 +763,7 @@ export function generateRun(seedStr: string, mode: GameMode): GeneratedRun {
           makeMonster(mon === 'door_breach' ? 'door_breach' : mon, {
             origin: 'door_r2',
             startZ: -6.25,
-            laneX: 1.55,
+            laneX: 0,
             appearDelay: 1.35,
             speed: 3.15,
           }),

@@ -217,6 +217,9 @@ export class ElevatorScene {
 
   private readonly leftDoor: THREE.Mesh;
   private readonly rightDoor: THREE.Mesh;
+  private readonly leftDoorBasePos: Float32Array;
+  private readonly rightDoorBasePos: Float32Array;
+  private readonly sunLight: THREE.PointLight;
   private readonly doorL2Pivot: THREE.Group;
   private readonly doorL2Glow: THREE.PointLight;
   private readonly doorR2Pivot: THREE.Group;
@@ -299,7 +302,8 @@ export class ElevatorScene {
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: false,
-      powerPreference: 'high-performance',
+      stencil: false,
+      powerPreference: 'default',
     });
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h);
@@ -495,12 +499,17 @@ export class ElevatorScene {
     const doorMatR = new THREE.MeshStandardMaterial({ map: dTexR, roughness: 0.85 });
     applyPsxVertexSnap(doorMatR, 108);
 
-    const doorGeo = new THREE.BoxGeometry(0.84, 2.24, 0.055, 2, 4, 1);
-    this.leftDoor = new THREE.Mesh(doorGeo, doorMatL);
+    // High-subdivision steel door geometries so monsters physically DENT & BUCKLE the metal inward when pounding!
+    const doorGeoL = new THREE.BoxGeometry(0.84, 2.24, 0.055, 6, 12, 2);
+    const doorGeoR = new THREE.BoxGeometry(0.84, 2.24, 0.055, 6, 12, 2);
+    this.leftDoorBasePos = new Float32Array((doorGeoL.attributes.position as THREE.BufferAttribute).array);
+    this.rightDoorBasePos = new Float32Array((doorGeoR.attributes.position as THREE.BufferAttribute).array);
+
+    this.leftDoor = new THREE.Mesh(doorGeoL, doorMatL);
     this.leftDoor.position.set(-0.42, 1.12, -0.01);
     this.scene.add(this.leftDoor);
 
-    this.rightDoor = new THREE.Mesh(doorGeo, doorMatR);
+    this.rightDoor = new THREE.Mesh(doorGeoR, doorMatR);
     this.rightDoor.position.set(0.42, 1.12, -0.01);
     this.scene.add(this.rightDoor);
 
@@ -591,9 +600,9 @@ export class ElevatorScene {
       this.corridorGroup.add(beam);
     }
 
-    // Hanging Paper Lanterns (奠) & flickering bare bulbs down the corridor
+    // Hanging Paper Lanterns (奠) & flickering bare bulbs down the corridor (2 optimized PointLights for mobile/tablet GPU efficiency!)
     const lanternMat = new THREE.MeshBasicMaterial({ map: textures.lanternTex });
-    const tubeZs = [-2.9, -7.2, -12.1];
+    const tubeZs = [-3.1, -8.8];
     tubeZs.forEach((tz, idx) => {
       const tMat = new THREE.MeshBasicMaterial({ color: 0x9eb084 });
       this.hallTubeMats.push(tMat);
@@ -601,7 +610,7 @@ export class ElevatorScene {
       fixture.position.set(0, hallHeight - 0.05, tz);
       this.corridorGroup.add(fixture);
 
-      const light = new THREE.PointLight(0xaab88d, idx === 0 ? 18 : idx === 1 ? 15 : 12, 12, 1.45);
+      const light = new THREE.PointLight(0xaab88d, idx === 0 ? 20 : 16, 14.5, 1.38);
       light.position.set(0, hallHeight - 0.35, tz);
       this.corridorGroup.add(light);
       this.hallLights.push(light);
@@ -680,6 +689,7 @@ export class ElevatorScene {
 
     this.doorL2Glow = new THREE.PointLight(0xffd088, 0, 3.8, 1.6);
     this.doorL2Glow.position.set(-hallWidth / 2 + 0.35, 1.35, -6.25);
+    this.doorL2Glow.visible = false;
     this.corridorGroup.add(this.doorL2Glow);
 
     // Interactive Door R2 (ambush breach 404 door)
@@ -692,6 +702,7 @@ export class ElevatorScene {
 
     this.doorR2Glow = new THREE.PointLight(0xff1b14, 0, 4.8, 1.4);
     this.doorR2Glow.position.set(hallWidth / 2 - 0.35, 1.35, -6.25);
+    this.doorR2Glow.visible = false;
     this.corridorGroup.add(this.doorR2Glow);
 
     // Ceiling Hatch above mid-hall
@@ -782,9 +793,10 @@ export class ElevatorScene {
     );
     morningBackdrop.position.set(0, 2.2, -13.5);
     this.lobbyGroup.add(morningBackdrop);
-    const sunLight = new THREE.PointLight(0xffdfb0, 36, 22, 1.0);
-    sunLight.position.set(0, 3.2, -8.5);
-    this.lobbyGroup.add(sunLight);
+    this.sunLight = new THREE.PointLight(0xffdfb0, 36, 22, 1.0);
+    this.sunLight.position.set(0, 3.2, -8.5);
+    this.sunLight.visible = false;
+    this.lobbyGroup.add(this.sunLight);
 
     // ---- AI-GENERATED UNCANNY PALE HANDS PRYING ELEVATOR DOORS ----
     const clawMatL = new THREE.MeshBasicMaterial({
@@ -983,11 +995,38 @@ export class ElevatorScene {
     }
   }
 
-  /** Physically slams & dents the iron elevator doors inward and stamps a persistent bloody handprint! */
+  /** Physically slams, permanently DENTS/BUCKLES the 3D steel door mesh inward, and stamps a bloody handprint! */
   public triggerDoorImpact(strength = 1.0, addBloodPrint = true): void {
-    this.doorBulgeVel += (this.reduceScare ? 1.8 : 3.2) * strength;
-    this.triggerShake(0.72 * strength);
-    this.redAlertFlash = Math.max(this.redAlertFlash, (this.reduceScare ? 0.14 : 0.34) * strength);
+    this.doorBulgeVel += (this.reduceScare ? 2.2 : 4.5) * strength;
+    this.triggerShake(0.84 * strength);
+    this.redAlertFlash = Math.max(this.redAlertFlash, (this.reduceScare ? 0.15 : 0.42) * strength);
+
+    // Physically deform vertices on left or right steel door so visible 3D metal dents bulge inward!
+    const hitLeft = Math.random() < 0.5;
+    const targetDoor = hitLeft ? this.leftDoor : this.rightDoor;
+    const posAttr = targetDoor.geometry.attributes.position as THREE.BufferAttribute;
+    const hitX = (hitLeft ? 0.12 : -0.12) + (Math.random() - 0.5) * 0.32;
+    const hitY = (Math.random() - 0.5) * 0.85;
+    const radius = 0.36;
+    const maxDepth = Math.min(0.11, (this.reduceScare ? 0.032 : 0.068) * strength);
+
+    for (let i = 0; i < posAttr.count; i++) {
+      const vx = posAttr.getX(i);
+      const vy = posAttr.getY(i);
+      const dx = vx - hitX;
+      const dy = vy - hitY;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < radius) {
+        const falloff = Math.cos((dist / radius) * (Math.PI * 0.5));
+        const dentZ = falloff * falloff * maxDepth;
+        // Clamp cumulative deformation so steel looks violently hammered without tearing apart
+        const newZ = Math.min(0.16, posAttr.getZ(i) + dentZ);
+        posAttr.setZ(i, newZ);
+      }
+    }
+    posAttr.needsUpdate = true;
+    targetDoor.geometry.computeVertexNormals();
+
     if (addBloodPrint && this.bloodPrintCount < this.doorBloodDecals.length) {
       this.doorBloodDecals[this.bloodPrintCount].visible = true;
       this.bloodPrintCount++;
@@ -999,6 +1038,15 @@ export class ElevatorScene {
     this.doorBloodDecals.forEach((d) => (d.visible = false));
     this.doorBulge = 0;
     this.doorBulgeVel = 0;
+    // Restore clean flat steel door vertices
+    const lPos = this.leftDoor.geometry.attributes.position as THREE.BufferAttribute;
+    (lPos.array as Float32Array).set(this.leftDoorBasePos);
+    lPos.needsUpdate = true;
+    this.leftDoor.geometry.computeVertexNormals();
+    const rPos = this.rightDoor.geometry.attributes.position as THREE.BufferAttribute;
+    (rPos.array as Float32Array).set(this.rightDoorBasePos);
+    rPos.needsUpdate = true;
+    this.rightDoor.geometry.computeVertexNormals();
   }
 
   public setZone(zone: 0 | 1 | 2 | 3): void {
@@ -1006,6 +1054,7 @@ export class ElevatorScene {
     this.isLobby = false;
     this.corridorGroup.visible = true;
     this.lobbyGroup.visible = false;
+    this.sunLight.visible = false;
     this.doubleHappyDecal.visible = zone >= 2;
     this.lanternPivots.forEach((p) => {
       p.visible = zone >= 2;
@@ -1042,6 +1091,7 @@ export class ElevatorScene {
     this.blackoutOn = false;
     this.corridorGroup.visible = false;
     this.lobbyGroup.visible = true;
+    this.sunLight.visible = true;
     (this.scene.fog as THREE.FogExp2).color.setHex(0xe8dec8);
     (this.scene.fog as THREE.FogExp2).density = 0.036;
     this.scene.background = new THREE.Color(0xeee2c8);
@@ -1122,45 +1172,58 @@ export class ElevatorScene {
     this.swayTime += dt;
     this.flickerPhase += dt;
 
-    // Physical spring-bounce steel door bulge when hammered from outside!
-    const springK = 190;
-    const damp = 14;
+    // Physical spring-bounce steel door bulge + violent recoil twist when hammered from outside!
+    const springK = 165;
+    const damp = 11.5;
     this.doorBulgeVel += (-springK * this.doorBulge - damp * this.doorBulgeVel) * dt;
     this.doorBulge += this.doorBulgeVel * dt;
-    const dz = Math.max(-0.04, Math.min(0.14, this.doorBulge));
+    const dz = Math.max(-0.05, Math.min(0.21, this.doorBulge));
     this.leftDoor.position.z = -0.01 + dz;
-    this.rightDoor.position.z = -0.01 + dz * 0.92;
-    this.leftDoor.rotation.y = dz * 0.75;
-    this.rightDoor.rotation.y = -dz * 0.72;
+    this.rightDoor.position.z = -0.01 + dz * 0.94;
+    this.leftDoor.rotation.y = dz * 1.05;
+    this.rightDoor.rotation.y = -dz * 1.02;
 
-    // Gentle eerie swaying of lanterns & paper talismans
-    this.lanternPivots.forEach((p, idx) => {
-      p.rotation.z = Math.sin(this.swayTime * 1.1 + idx * 1.4) * 0.085;
-    });
-    this.talismanStrips.forEach((s, idx) => {
-      s.rotation.x = Math.sin(this.swayTime * 1.6 + idx * 0.9) * 0.06;
-    });
-
-    const pos = this.jossPoints.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      let y = pos.getY(i) - dt * (0.24 + (i % 4) * 0.04);
-      let x = pos.getX(i) + Math.sin(this.swayTime * 1.4 + i) * dt * 0.06;
-      if (y < 0.08) {
-        y = 2.6;
-        const side = i % 2 === 0 ? -1 : 1;
-        x = side * (0.82 + Math.random() * 0.68);
-      }
-      pos.setY(i, y);
-      pos.setX(i, x);
+    // Gentle eerie swaying of lanterns & paper talismans (only when visible!)
+    if (this.currentZone >= 2 && !this.isLobby) {
+      this.lanternPivots.forEach((p, idx) => {
+        p.rotation.z = Math.sin(this.swayTime * 1.1 + idx * 1.4) * 0.085;
+      });
+      this.talismanStrips.forEach((s, idx) => {
+        s.rotation.x = Math.sin(this.swayTime * 1.6 + idx * 0.9) * 0.06;
+      });
     }
-    pos.needsUpdate = true;
+
+    // Only update & upload Joss paper particle buffer when actually visible!
+    if (this.jossPoints.visible && !this.isLobby && this.doorProgress > 0.02) {
+      const pos = this.jossPoints.geometry.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        let y = pos.getY(i) - dt * (0.24 + (i % 4) * 0.04);
+        let x = pos.getX(i) + Math.sin(this.swayTime * 1.4 + i) * dt * 0.06;
+        if (y < 0.08) {
+          y = 2.6;
+          const side = i % 2 === 0 ? -1 : 1;
+          x = side * (0.82 + Math.random() * 0.68);
+        }
+        pos.setY(i, y);
+        pos.setX(i, x);
+      }
+      pos.needsUpdate = true;
+    }
 
     this.doorL2Pivot.rotation.y = this.doorL2Open * 1.15;
-    const l2Flicker = this.doorL2Cursed ? (Math.sin(this.flickerPhase * 34) > 0.2 ? 1.0 : 0.15) : 1.0;
-    this.doorL2Glow.intensity = this.doorL2Open * 7.2 * l2Flicker;
+    const l2Visible = this.doorL2Open > 0.01;
+    this.doorL2Glow.visible = l2Visible;
+    if (l2Visible) {
+      const l2Flicker = this.doorL2Cursed ? (Math.sin(this.flickerPhase * 34) > 0.2 ? 1.0 : 0.15) : 1.0;
+      this.doorL2Glow.intensity = this.doorL2Open * 7.2 * l2Flicker;
+    }
 
     this.doorR2Pivot.rotation.y = -this.doorR2Open * 1.38;
-    this.doorR2Glow.intensity = this.doorR2Open * 10.5;
+    const r2Visible = this.doorR2Open > 0.01;
+    this.doorR2Glow.visible = r2Visible;
+    if (r2Visible) {
+      this.doorR2Glow.intensity = this.doorR2Open * 10.5;
+    }
 
     this.ceilingHatch.position.y = 2.795 + this.hatchOpen * 0.25;
     this.ceilingHatch.position.x = this.hatchOpen * 0.92;

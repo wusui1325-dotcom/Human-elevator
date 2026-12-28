@@ -105,7 +105,10 @@ export interface TranslationPack {
   subliminalCurses: string[];
   shaftLedGlitches: string[];
   alertStowaway: string;
+  alertSeamPry: string;
   btnEject: string;
+  btnPryMash: string;
+  toastSeamSlam: string;
   toastEjected: string;
   toastNotHuman: string;
   alertBloodFog: string;
@@ -393,7 +396,10 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     subliminalCurses: ['別回頭', '我進來了', '開門', '這不是一樓', '死'],
     shaftLedGlitches: ['444F', '-1F', '00F', '死 F', '別回頭', 'ERR'],
     alertStowaway: '🚨 它已經進來了！快連按 把它甩出去！',
+    alertSeamPry: '🖐️ 門縫伸進手指正在扒門！瘋狂按關門！',
     btnEject: '甩出去！',
+    btnPryMash: '死命關門！',
+    toastSeamSlam: '手指被門夾斷了…電梯恢復下降！',
     toastEjected: '⚡ 已將寄生偽人甩出電梯井！',
     toastNotHuman: '✗ 那 不 是 人',
     alertBloodFog: '🩸 血霧瀰漫…聽腳步聲判斷！',
@@ -506,7 +512,10 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     subliminalCurses: ['别回头', '我进来了', '开门', '这不是一楼', '死'],
     shaftLedGlitches: ['444F', '-1F', '00F', '死 F', '别回头', 'ERR'],
     alertStowaway: '🚨 它已经进来了！快连按 把它甩出去！',
+    alertSeamPry: '🖐️ 门缝伸进手指正在扒门！疯狂按关门！',
     btnEject: '甩出去！',
+    btnPryMash: '死命关门！',
+    toastSeamSlam: '手指被门夹断了…电梯恢复下降！',
     toastEjected: '⚡ 已将寄生伪人甩出电梯井！',
     toastNotHuman: '✗ 那 不 是 人',
     alertBloodFog: '🩸 血雾弥漫…听脚步声判断！',
@@ -619,7 +628,10 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     subliminalCurses: ["DON'T LOOK BACK", "I'M INSIDE", 'LET ME IN', 'NOT 1F', 'RUN'],
     shaftLedGlitches: ['444F', '-1F', '00F', 'DEAD', 'HELP', 'ERR'],
     alertStowaway: "🚨 IT'S INSIDE THE CABIN! MASH TO EJECT!",
+    alertSeamPry: "🖐️ FINGERS IN THE DOOR SEAM! MASH CLOSE!",
     btnEject: 'EJECT!',
+    btnPryMash: 'HOLD SHUT!',
+    toastSeamSlam: 'Fingers severed... elevator resuming descent!',
     toastEjected: '⚡ STOWAWAY FLUNG INTO THE SHAFT!',
     toastNotHuman: '✗ THAT WAS NOT HUMAN',
     alertBloodFog: '🩸 BLOOD FOG — LISTEN FOR FOOTSTEPS!',
@@ -732,7 +744,10 @@ export const TRANSLATIONS: Record<Lang, TranslationPack> = {
     subliminalCurses: ['振り返るな', '中にいる', '開けろ', '偽の1階', '死'],
     shaftLedGlitches: ['444F', '-1F', '00F', '死 F', '助ケテ', 'ERR'],
     alertStowaway: '🚨 中に入り込んだ！連打で弾き出せ！',
+    alertSeamPry: '🖐️ 扉の隙間から指がこじ開けてくる！閉ボタン連打！',
     btnEject: '弾き出せ！',
+    btnPryMash: '押し戻せ！',
+    toastSeamSlam: '指を挟み切った…エレベーターが降下を再開！',
     toastEjected: '⚡ 偽物をシャフトへ弾き飛ばした！',
     toastNotHuman: '✗ そ れ は 人 間 じ ゃ な い',
     alertBloodFog: '🩸 血霧充満…足音に集中しろ！',

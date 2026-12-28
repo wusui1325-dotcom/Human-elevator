@@ -22,7 +22,11 @@ export interface SpawnedEntity {
   footstepAccum: number;
   doorL2Triggered: boolean;
   doorR2Triggered: boolean;
+  doorL2Exited: boolean;
+  doorR2Exited: boolean;
   hatchTriggered: boolean;
+  hatchLanded: boolean;
+  activeLaneX: number;
   revealBaseZ: number;
   isShadowStutter?: boolean;
   stutterTimer: number;
@@ -148,7 +152,11 @@ export function spawnEntity(spec: ActiveEntitySpec, sprites: SpriteLibrary): Spa
     footstepAccum: 0,
     doorL2Triggered: false,
     doorR2Triggered: false,
+    doorL2Exited: spec.origin !== 'door_l2',
+    doorR2Exited: spec.origin !== 'door_r2',
     hatchTriggered: false,
+    hatchLanded: spec.origin !== 'ceiling',
+    activeLaneX: spec.origin === 'door_l2' || spec.origin === 'door_r2' ? 0 : spec.laneX,
     revealBaseZ: spec.revealZ,
     isShadowStutter:
       spec.variant === 'split_twitch' ||
@@ -257,7 +265,10 @@ export function animateEntity(ent: SpawnedEntity, dt: number): void {
     if (ent.stutterTimer > interval) {
       ent.stutterTimer = 0;
       const jitterX = s.variant === 'tv_static' ? 0.16 : 0.44;
-      ent.root.position.x = s.laneX + (Math.random() - 0.5) * jitterX;
+      // Never overwrite root.position.x while still stepping out of Door L2 or Door R2!
+      if (ent.doorL2Exited && ent.doorR2Exited) {
+        ent.root.position.x = ent.activeLaneX + (Math.random() - 0.5) * jitterX;
+      }
       ent.spritePivot.rotation.z = (Math.random() - 0.5) * (s.variant === 'split_twitch' ? 0.24 : 0.12);
       if (ent.revealFlashTimer <= 0) {
         ent.spritePivot.scale.set(1.0 + (Math.random() - 0.5) * 0.06, 1.0 + (Math.random() - 0.5) * 0.06, 1);

@@ -1207,8 +1207,8 @@ body {
   width: min(105vw, 105vh);
   height: min(105vw, 105vh);
   object-fit: contain;
-  filter: contrast(1.28) brightness(1.06) saturate(0.85) drop-shadow(0 0 42px rgba(255, 22, 18, 0.45));
-  will-change: transform, filter;
+  filter: contrast(1.28) brightness(1.06) saturate(0.85);
+  will-change: transform;
 }
 
 .jumpscare-overlay.is-violent .jumpscare-img {
@@ -1236,24 +1236,20 @@ body {
 
 @keyframes uncannyLunge {
   0% {
-    filter: contrast(1.45) brightness(1.2) drop-shadow(8px 0 0 rgba(255, 0, 0, 0.7)) drop-shadow(-8px 0 0 rgba(0, 255, 220, 0.55));
-    margin-left: -14px;
-    margin-top: 8px;
+    filter: contrast(1.48) brightness(1.2);
+    translate: -14px 8px;
   }
   33% {
-    filter: contrast(1.8) brightness(0.92) invert(0.12) drop-shadow(-10px 4px 0 rgba(255, 10, 10, 0.8));
-    margin-left: 16px;
-    margin-top: -12px;
+    filter: contrast(1.82) brightness(0.92) invert(0.12);
+    translate: 16px -12px;
   }
   66% {
-    filter: contrast(1.55) brightness(1.32) drop-shadow(6px -6px 0 rgba(255, 0, 0, 0.75));
-    margin-left: -10px;
-    margin-top: -8px;
+    filter: contrast(1.56) brightness(1.32);
+    translate: -10px -8px;
   }
   100% {
     filter: contrast(1.35) brightness(1.05);
-    margin-left: 12px;
-    margin-top: 10px;
+    translate: 12px 10px;
   }
 }
 
@@ -1468,7 +1464,7 @@ body {
 @keyframes extremeBreachSlam {
   0% {
     transform: scale(1.06) rotate(-3.5deg);
-    filter: contrast(1.85) brightness(1.25) drop-shadow(12px 0 0 rgba(255, 0, 0, 0.85)) drop-shadow(-12px 0 0 rgba(0, 255, 255, 0.7));
+    filter: contrast(1.88) brightness(1.25);
   }
   50% {
     transform: scale(1.22) rotate(3.8deg);
