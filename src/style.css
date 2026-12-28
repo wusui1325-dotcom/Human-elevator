@@ -1642,3 +1642,86 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- V8: BOTTOM-EDGE FLOOR PEEPER (腳邊倒掛窺視) ---------- */
+.bottom-peeper-overlay {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 58;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  transform: translateY(105%);
+  transition: transform 0.12s cubic-bezier(0.14, 0.92, 0.28, 1);
+  will-change: transform;
+}
+
+.bottom-peeper-overlay.is-peek {
+  transform: translateY(8%);
+}
+
+.bottom-peeper-img {
+  width: min(84vw, 520px);
+  height: auto;
+  display: block;
+  filter: contrast(1.38) brightness(0.96);
+}
+
+/* ---------- V8: MIRROR REFLECTION "BEHIND YOU" HAUNT ---------- */
+.mirror-behind-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  mix-blend-mode: screen;
+  transition: opacity 0.95s ease-in-out, transform 0.16s ease-out;
+  will-change: opacity, transform;
+}
+
+.mirror-behind-overlay.is-visible {
+  opacity: 0.46;
+  transform: scale(1.0);
+}
+
+.mirror-behind-overlay.is-snap {
+  opacity: 0.88;
+  transform: scale(1.24) rotate(-2deg);
+  transition: opacity 0.06s linear, transform 0.08s ease-out;
+}
+
+.mirror-behind-img {
+  width: min(92vw, 92vh);
+  height: min(92vw, 92vh);
+  object-fit: cover;
+  filter: contrast(1.32) brightness(0.92) saturate(0.55);
+}
+
+/* ---------- V8: 1998 ELEVATOR EMERGENCY INTERCOM HAUNT BANNER ---------- */
+.intercom-haunt-banner {
+  position: fixed;
+  bottom: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  pointer-events: none;
+  max-width: min(92vw, 540px);
+  padding: 10px 18px;
+  border-radius: 5px;
+  background: rgba(12, 4, 4, 0.92);
+  border: 1px solid rgba(255, 74, 54, 0.65);
+  box-shadow: 0 0 26px rgba(180, 14, 10, 0.45), 0 8px 24px rgba(0, 0, 0, 0.9);
+  font-family: var(--font-mono);
+  font-size: clamp(0.8rem, 2.3vw, 0.95rem);
+  letter-spacing: 0.08em;
+  color: #ffd4cc;
+  text-align: center;
+  line-height: 1.5;
+  animation: vhsCrashFlicker 0.16s steps(2, end) infinite;
+}

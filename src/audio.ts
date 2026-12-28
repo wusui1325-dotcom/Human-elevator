@@ -1612,6 +1612,156 @@ export class ElevatorAudio {
    * Act 2 (420ms): Abrupt vacuum silence + close-up wet breath rasp directly in one ear
    * Act 3 (780ms): Massive 2nd-wave sub-bass earthquake + waterphone/vocal roar!
    */
+  /** Ultra-close binaural wet inhale/exhale directly behind the player's neck (for Mirror Behind You haunt) */
+  playNeckBreath(): void {
+    if (!this.ctx || !this.dryBus || !this.pinkBuffer) return;
+    const now = this.ctx.currentTime;
+    const scale = this.reduceScare ? 0.45 : 1.0;
+
+    [-0.92, 0.92].forEach((pan, i) => {
+      const t = now + i * 0.28;
+      const src = this.ctx!.createBufferSource();
+      src.buffer = this.pinkBuffer!;
+      const bp = this.ctx!.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 5.4;
+      bp.frequency.setValueAtTime(i === 0 ? 440 : 620, t);
+      bp.frequency.linearRampToValueAtTime(i === 0 ? 860 : 320, t + 0.65);
+
+      const g = this.ctx!.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.28 * scale, t + 0.16);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.72);
+      src.connect(bp);
+      bp.connect(g);
+      this.routeOut(g, 0.48, pan);
+      src.start(t);
+      src.stop(t + 0.76);
+    });
+
+    // Low eerie throat sub-rumble
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(52, now);
+    sub.frequency.linearRampToValueAtTime(34, now + 0.95);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.001, now);
+    sg.gain.linearRampToValueAtTime(0.22 * scale, now + 0.2);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+    sub.connect(sg);
+    this.routeOut(sg, 0.35);
+    sub.start(now);
+    sub.stop(now + 1.05);
+  }
+
+  /** 1998 elevator emergency intercom static crackle + telephone-filtered eerie distorted voice + dead-tone beep */
+  playIntercomHaunt(): void {
+    if (!this.ctx || !this.dryBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const scale = this.reduceScare ? 0.45 : 1.0;
+
+    // 1) Intercom button click & carrier static burst
+    const staticSrc = this.ctx.createBufferSource();
+    staticSrc.buffer = this.noiseBuffer;
+    const telBp = this.ctx.createBiquadFilter();
+    telBp.type = 'bandpass';
+    telBp.Q.value = 2.8;
+    telBp.frequency.value = 1480;
+    const stG = this.ctx.createGain();
+    stG.gain.setValueAtTime(0.001, now);
+    stG.gain.linearRampToValueAtTime(0.22 * scale, now + 0.03);
+    stG.gain.setValueAtTime(0.14 * scale, now + 0.92);
+    stG.gain.exponentialRampToValueAtTime(0.001, now + 1.12);
+    staticSrc.connect(telBp);
+    telBp.connect(stG);
+    this.routeOut(stG, 0.38, 0.42);
+    staticSrc.start(now);
+    staticSrc.stop(now + 1.15);
+
+    // 2) Distorted childlike / ghostly telephone vocal-formant cadence
+    const voiceSyllables = [
+      { off: 0.12, f: 280, dur: 0.22 },
+      { off: 0.4, f: 245, dur: 0.26 },
+      { off: 0.72, f: 195, dur: 0.3 },
+    ];
+    voiceSyllables.forEach((s) => {
+      const t = now + s.off;
+      const osc = this.ctx!.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(s.f, t);
+      osc.frequency.linearRampToValueAtTime(s.f * 0.82, t + s.dur);
+      const bp = this.ctx!.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 6.5;
+      bp.frequency.setValueAtTime(1120, t);
+      bp.frequency.linearRampToValueAtTime(760, t + s.dur);
+      const g = this.ctx!.createGain();
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.16 * scale, t + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.001, t + s.dur);
+      osc.connect(bp);
+      bp.connect(g);
+      this.routeOut(g, 0.42, 0.45);
+      osc.start(t);
+      osc.stop(t + s.dur + 0.04);
+    });
+
+    // 3) Cold intercom disconnect tone
+    const beep = this.ctx.createOscillator();
+    beep.type = 'sine';
+    beep.frequency.value = 1040;
+    const bg = this.ctx.createGain();
+    bg.gain.setValueAtTime(0.001, now + 1.05);
+    bg.gain.linearRampToValueAtTime(0.12 * scale, now + 1.07);
+    bg.gain.exponentialRampToValueAtTime(0.001, now + 1.32);
+    beep.connect(bg);
+    this.routeOut(bg, 0.35, 0.45);
+    beep.start(now + 1.05);
+    beep.stop(now + 1.35);
+  }
+
+  /** Sudden wet bone-crack + low floor-level sting when the pale face peeks up from the bottom edge of the screen! */
+  playFloorCrawlSting(): void {
+    if (!this.ctx || !this.dryBus || !this.noiseBuffer) return;
+    const now = this.ctx.currentTime;
+    const scale = this.reduceScare ? 0.45 : 1.0;
+
+    // 1) Wet bone/knuckle snap on floor edge
+    [0, 0.048].forEach((off, idx) => {
+      const t = now + off;
+      const src = this.ctx!.createBufferSource();
+      src.buffer = this.noiseBuffer!;
+      const bp = this.ctx!.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 4.2;
+      bp.frequency.setValueAtTime(idx === 0 ? 1850 : 920, t);
+      bp.frequency.exponentialRampToValueAtTime(240, t + 0.08);
+      const g = this.ctx!.createGain();
+      g.gain.setValueAtTime(0.42 * scale, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+      src.connect(bp);
+      bp.connect(g);
+      this.routeOut(g, 0.55);
+      src.start(t);
+      src.stop(t + 0.11);
+    });
+
+    // 2) Rising dissonant horror screech + sub-punch
+    const sub = this.ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(110, now);
+    sub.frequency.exponentialRampToValueAtTime(22, now + 0.38);
+    const sg = this.ctx.createGain();
+    sg.gain.setValueAtTime(0.65 * scale, now);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    sub.connect(sg);
+    this.routeOut(sg, 0.45);
+    sub.start(now);
+    sub.stop(now + 0.44);
+
+    this.playUncannyJumpscare('micro');
+  }
+
   playBreachSequence(): void {
     this.playGlassShatter();
     this.playUncannyJumpscare('scream');

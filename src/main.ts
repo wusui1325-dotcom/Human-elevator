@@ -31,8 +31,8 @@ import type {
 } from './types';
 
 const DOOR_OPEN_DURATION = 0.78;
-const DOOR_CLOSE_DURATION = 0.72;
-const CLOSE_INVINCIBLE_AFTER = 0.6;
+const DOOR_CLOSE_DURATION = 0.4;
+const CLOSE_INVINCIBLE_AFTER = 0.2;
 const FLOOR_STEP_DURATION = 2.75;
 const BOARD_Z = -0.1;
 const BREACH_Z = -0.05;
@@ -123,6 +123,10 @@ class HumanElevatorApp {
   private seamPryPendingFloorIdx = 0;
   private isPageHidden = false;
   private lastRenderTime = 0;
+  private v8HauntCooldown = 7.5;
+  private bottomPeeperTimeout: number | null = null;
+  private intercomTimeout: number | null = null;
+  private mirrorBehindTimeout: number | null = null;
 
   private runElapsedSec = 0;
   private savedCount = 0;
@@ -178,6 +182,31 @@ class HumanElevatorApp {
     breachFlash: el('breach-flash'),
     heartbeatVignette: ensureOverlayEl('heartbeat-vignette', 'heartbeat-vignette'),
     reflectionOverlay: ensureOverlayEl('reflection-overlay', 'reflection-overlay'),
+    mirrorBehindOverlay: (() => {
+      const box = ensureOverlayEl('mirror-behind-overlay', 'mirror-behind-overlay');
+      if (!box.querySelector('img')) {
+        const img = document.createElement('img');
+        img.className = 'mirror-behind-img';
+        img.src = './sprites/uncanny_mirror_behind.png';
+        img.alt = '';
+        img.decoding = 'async';
+        box.appendChild(img);
+      }
+      return box;
+    })(),
+    bottomPeeperOverlay: (() => {
+      const box = ensureOverlayEl('bottom-peeper-overlay', 'bottom-peeper-overlay');
+      if (!box.querySelector('img')) {
+        const img = document.createElement('img');
+        img.className = 'bottom-peeper-img';
+        img.src = './sprites/uncanny_crawl_crack.png';
+        img.alt = '';
+        img.decoding = 'async';
+        box.appendChild(img);
+      }
+      return box;
+    })(),
+    intercomBanner: ensureOverlayEl('intercom-haunt-banner', 'intercom-haunt-banner hidden'),
     fakeCrashOverlay: ensureOverlayEl('fake-crash-overlay', 'fake-crash-overlay hidden'),
     breachBlackout: ensureOverlayEl('breach-blackout', 'breach-blackout hidden'),
     shatterOverlay: ensureOverlayEl('shatter-overlay', 'shatter-overlay'),
@@ -257,6 +286,9 @@ class HumanElevatorApp {
       './sprites/uncanny_lunger.png',
       './sprites/uncanny_eyes_fill.png',
       './sprites/uncanny_shatter_lens.png',
+      './sprites/uncanny_mirror_behind.png',
+      './sprites/uncanny_crawl_crack.png',
+      './sprites/uncanny_child_doll.png',
     ].forEach((u) => {
       const img = new Image();
       img.decoding = 'async';
@@ -601,7 +633,7 @@ class HumanElevatorApp {
   }
 
   private triggerUncannyJumpscare(
-    face: 'smile' | 'scream' | 'stowaway' | 'ceiling' | 'woman' | 'peeper' | 'lunger' | 'eyes',
+    face: 'smile' | 'scream' | 'stowaway' | 'ceiling' | 'woman' | 'peeper' | 'lunger' | 'eyes' | 'child_doll' | 'crawl_crack',
     mode: 'violent' | 'flash' | 'extreme',
     durationMs: number
   ): void {
@@ -615,12 +647,14 @@ class HumanElevatorApp {
       peeper: './sprites/uncanny_peeper.png',
       lunger: './sprites/uncanny_lunger.png',
       eyes: './sprites/uncanny_eyes_fill.png',
+      child_doll: './sprites/uncanny_child_doll.png',
+      crawl_crack: './sprites/uncanny_crawl_crack.png',
     };
     if (this.jumpscareTimeout !== null) {
       window.clearTimeout(this.jumpscareTimeout);
     }
     this.dom.jumpscareImg.src = map[face];
-    const fullbleed = face === 'peeper' || face === 'lunger' || face === 'eyes' ? ' is-fullbleed' : '';
+    const fullbleed = face === 'peeper' || face === 'lunger' || face === 'eyes' || face === 'child_doll' ? ' is-fullbleed' : '';
     const modeCls = mode === 'extreme' ? 'is-extreme' : mode === 'violent' ? 'is-violent' : 'is-flash';
     this.dom.jumpscareOverlay.className = `jumpscare-overlay ${modeCls}${fullbleed}`;
     if (durationMs > 0) {
@@ -652,6 +686,98 @@ class HumanElevatorApp {
     }
     const curses = ['別回頭', '門沒鎖', '它在你後面', '不要看鏡子', '我看見你了', '你關不了門'];
     document.title = curses[Math.floor(Math.random() * curses.length)];
+  }
+
+  /** V8: Sudden floor-level bottom-edge upward peek with pale fingers gripping the bottom border! */
+  private triggerBottomPeeper(durationMs = 560): void {
+    if (this.save.reduceScare) return;
+    if (this.bottomPeeperTimeout !== null) {
+      window.clearTimeout(this.bottomPeeperTimeout);
+    }
+    this.audio.playFloorCrawlSting();
+    this.view.triggerShake(0.65);
+    this.dom.bottomPeeperOverlay.classList.add('is-peek');
+    this.bottomPeeperTimeout = window.setTimeout(() => {
+      this.dom.bottomPeeperOverlay.classList.remove('is-peek');
+      this.bottomPeeperTimeout = null;
+    }, durationMs);
+  }
+
+  /** V8: 1998 elevator emergency intercom static + distorted voice + uncanny child-doll subliminal flash! */
+  private triggerIntercomHaunt(): void {
+    if (this.intercomTimeout !== null) {
+      window.clearTimeout(this.intercomTimeout);
+    }
+    const lines =
+      this.lang === 'en'
+        ? [
+            '[INTERCOM] "The one standing behind you... never got on."',
+            '[INTERCOM] "Do NOT open the doors on 1F. That is not the lobby."',
+            '[INTERCOM] "Look down at the bottom of the door."',
+            '[INTERCOM] "No one alive has lived below 48F for twenty years."',
+          ]
+        : this.lang === 'ja'
+          ? [
+              '【非常通話】「あなたの後ろに立っている人…さっき乗っていません。」',
+              '【非常通話】「1階の扉は開けるな。外はロビーじゃない。」',
+              '【非常通話】「足元を見ろ。隙間から見上げている。」',
+              '【非常通話】「48階から下に、生きている住人はいません。」',
+            ]
+          : this.lang === 'zh-Hans'
+            ? [
+                '【紧急通话机】「站在你背后的那个人……刚才根本没进电梯。」',
+                '【紧急通话机】「别开 1 楼的门，外面不是大厅。」',
+                '【紧急通话机】「低头看门缝下面……它在盯着你的脚。」',
+                '【紧急通话机】「48 楼以下，已经二十年没有活人了。」',
+              ]
+            : [
+                '【緊急通話機】「站在你背後的那個人……剛才根本沒進電梯。」',
+                '【緊急通話機】「別開 1 樓的門，外面不是大廳。」',
+                '【緊急通話機】「低頭看門縫下面……牠在盯著你的腳。」',
+                '【緊急通話機】「48 樓以下，已經二十年沒有活人了。」',
+              ];
+    this.dom.intercomBanner.textContent = lines[Math.floor(Math.random() * lines.length)];
+    this.dom.intercomBanner.classList.remove('hidden');
+    this.audio.playIntercomHaunt();
+    this.vhsCorruptedTimer = 2.4;
+    if (!this.save.reduceScare) {
+      window.setTimeout(() => {
+        if (this.phase === 'descending' || this.phase === 'active') {
+          this.triggerUncannyJumpscare('child_doll', 'flash', 135);
+          this.view.triggerInvertFlash(0.065);
+        }
+      }, 620);
+    }
+    this.intercomTimeout = window.setTimeout(() => {
+      this.dom.intercomBanner.classList.add('hidden');
+      this.intercomTimeout = null;
+    }, 2600);
+  }
+
+  /** V8: Steel-door mirror reflection slowly reveals a pale figure standing directly behind your shoulder, then snaps! */
+  private triggerMirrorBehindHaunt(): void {
+    if (this.save.reduceScare) return;
+    if (this.mirrorBehindTimeout !== null) {
+      window.clearTimeout(this.mirrorBehindTimeout);
+    }
+    this.audio.playNeckBreath();
+    this.vhsCorruptedTimer = 2.5;
+    this.dom.mirrorBehindOverlay.className = 'mirror-behind-overlay is-visible';
+    this.mirrorBehindTimeout = window.setTimeout(() => {
+      if (this.phase !== 'descending') {
+        this.dom.mirrorBehindOverlay.className = 'mirror-behind-overlay';
+        return;
+      }
+      this.dom.mirrorBehindOverlay.className = 'mirror-behind-overlay is-snap';
+      this.audio.playUncannyJumpscare('micro');
+      this.view.triggerShake(0.78);
+      this.view.triggerInvertFlash(0.075);
+      this.view.updateLedDisplay(0, true, this.lang === 'en' ? 'BEHIND' : '在你背後');
+      this.mirrorBehindTimeout = window.setTimeout(() => {
+        this.dom.mirrorBehindOverlay.className = 'mirror-behind-overlay';
+        this.mirrorBehindTimeout = null;
+      }, 280);
+    }, 1050);
   }
 
   private pulseHeartbeatVignette(): void {
@@ -702,6 +828,9 @@ class HumanElevatorApp {
     this.dom.passengerPanel.classList.remove('is-overload');
     this.dom.copDummyOpen?.classList.remove('is-phantom-press');
     this.dom.reflectionOverlay.classList.remove('is-visible');
+    this.dom.mirrorBehindOverlay.className = 'mirror-behind-overlay';
+    this.dom.bottomPeeperOverlay.classList.remove('is-peek');
+    this.dom.intercomBanner.classList.add('hidden');
     this.dom.heartbeatVignette.classList.remove('is-beat');
     this.showHorrorAlert(null);
   }
@@ -747,6 +876,7 @@ class HumanElevatorApp {
     this.dom.vhsRecHud.classList.remove('hidden');
     this.dom.shatterOverlay.className = 'shatter-overlay';
     this.cabinHauntCooldown = 8;
+    this.v8HauntCooldown = 6.5;
     this.phantomOpenTimer = 0;
     if (this.endingHauntTimeout !== null) { window.clearTimeout(this.endingHauntTimeout); this.endingHauntTimeout = null; }
     this.updateVhsClock();
@@ -1561,6 +1691,20 @@ class HumanElevatorApp {
         }
       }
 
+      // V8 DEEP PSYCHOLOGICAL CABIN HAUNTS (Mirror Behind You / Emergency Intercom / Bottom-Crack Peeper)!
+      this.v8HauntCooldown -= dt;
+      if (this.v8HauntCooldown <= 0 && plan && plan.floor <= 44 && plan.floor >= 3 && !this.fakeCrashArmed && this.stowawayTriggerTimer < 0 && this.descendTimer > 1.1) {
+        this.v8HauntCooldown = 10 + Math.random() * 9;
+        const roll = Math.random();
+        if (roll < 0.36) {
+          this.triggerMirrorBehindHaunt();
+        } else if (roll < 0.7) {
+          this.triggerIntercomHaunt();
+        } else {
+          this.triggerBottomPeeper(620);
+        }
+      }
+
       // BINAURAL REAL-LIFE KNOCKING BEHIND YOUR HEAD during dark descents!
       this.binauralKnockCooldown -= dt;
       if (this.binauralKnockCooldown <= 0 && plan && plan.floor <= 42 && !this.fakeCrashArmed) {
@@ -2257,6 +2401,7 @@ class HumanElevatorApp {
           this.audio.setDeadSilence(false);
           this.audio.playDoorPryCreak();
           this.audio.playShepardTension(2.6);
+          this.triggerBottomPeeper(520);
           this.setCursedTabTitle(true);
           this.updateVhsClock('DOOR PRYING');
           this.showHorrorAlert(this.t().alertSeamPry, 'danger');
@@ -2363,7 +2508,7 @@ class HumanElevatorApp {
         this.breachStrobeAccum += dt;
         if (this.breachStrobeAccum >= 0.078) {
           this.breachStrobeAccum = 0;
-          const strobePool = ['eyes', 'woman', 'lunger', 'peeper', 'scream'] as const;
+          const strobePool = ['eyes', 'woman', 'lunger', 'peeper', 'scream', 'child_doll', 'crawl_crack'] as const;
           const pick = strobePool[Math.floor(Math.random() * strobePool.length)];
           this.triggerUncannyJumpscare(pick, 'extreme', 140);
           if (Math.random() < 0.45) {
